@@ -41,25 +41,26 @@ function testarAcessoDrive() {
 // ROTEADOR GET
 // ============================================================
 function doGet(e) {
-  const action = (e.parameter.action || '').trim();
+  var params = (e && e.parameter) ? e.parameter : {};
+  const action = String(params.action || '').trim();
   try {
     switch (action) {
       case 'ping':                    return jsonResponse({ ok: true, ts: new Date().toISOString() });
-      case 'validateToken':           return jsonResponse(validateToken(e.parameter.token));
-      case 'getCandidates':           return jsonResponse(getCandidates(e.parameter.secret));
-      case 'getResponse':             return jsonResponse(getResponse(e.parameter.token, e.parameter.secret));
-      case 'getResponses':            return jsonResponse(getAllResponses(e.parameter.secret));
-      case 'addCandidate':            return jsonResponse(addCandidate(e.parameter));
-      case 'resendEmail':             return jsonResponse(resendEmail(e.parameter.token, e.parameter.secret));
-      case 'deleteCandidate':         return jsonResponse(deleteCandidate(e.parameter.token, e.parameter.secret));
-      case 'getDebugInfo':            return jsonResponse(getDebugInfo(e.parameter.secret));
-      case 'resetCandidateStatus':    return jsonResponse(resetCandidateStatus(e.parameter.token, e.parameter.secret));
-      case 'cleanTestResponses':      return jsonResponse(cleanTestResponses(e.parameter.secret));
-      case 'syncStatuses':            return jsonResponse(syncStatuses(e.parameter.secret));
-      case 'bulkConcluirByDate':      return jsonResponse(bulkConcluirByDate(e.parameter.secret, e.parameter.dataLimite));
-      case 'excluirPendentesPorData': return jsonResponse(excluirPendentesPorData(e.parameter.secret, e.parameter.dataLimite || '13/09/2026'));
-      case 'auditarRespostasFaltantes': return jsonResponse(auditarRespostasFaltantes(e.parameter.secret));
-      case 'syncVagaEContratante':    return jsonResponse(syncVagaEContratanteEmRespostas(e.parameter.secret));
+      case 'validateToken':           return jsonResponse(validateToken(params.token));
+      case 'getCandidates':           return jsonResponse(getCandidates(params.secret));
+      case 'getResponse':             return jsonResponse(getResponse(params.token, params.secret));
+      case 'getResponses':            return jsonResponse(getAllResponses(params.secret));
+      case 'addCandidate':            return jsonResponse(addCandidate(params));
+      case 'resendEmail':             return jsonResponse(resendEmail(params.token, params.secret));
+      case 'deleteCandidate':         return jsonResponse(deleteCandidate(params.token, params.secret));
+      case 'getDebugInfo':            return jsonResponse(getDebugInfo(params.secret));
+      case 'resetCandidateStatus':    return jsonResponse(resetCandidateStatus(params.token, params.secret));
+      case 'cleanTestResponses':      return jsonResponse(cleanTestResponses(params.secret));
+      case 'syncStatuses':            return jsonResponse(syncStatuses(params.secret));
+      case 'bulkConcluirByDate':      return jsonResponse(bulkConcluirByDate(params.secret, params.dataLimite));
+      case 'excluirPendentesPorData': return jsonResponse(excluirPendentesPorData(params.secret, params.dataLimite));
+      case 'auditarRespostasFaltantes': return jsonResponse(auditarRespostasFaltantes(params.secret));
+      case 'syncVagaEContratante':    return jsonResponse(syncVagaEContratanteEmRespostas(params.secret));
       default:                        return jsonResponse({ error: 'Ação inválida: ' + action });
     }
   } catch (err) {
@@ -119,7 +120,10 @@ function getDebugInfo(secret) {
 // ============================================================
 function doPost(e) {
   try {
-    var bodySize = e.postData ? e.postData.contents.length : 0;
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse({ error: 'Corpo da requisição vazio' });
+    }
+    var bodySize = e.postData.contents.length;
     Logger.log('POST recebido — tamanho do body: ' + bodySize + ' chars');
     const data = JSON.parse(e.postData.contents);
     Logger.log('action: ' + data.action);
@@ -186,13 +190,14 @@ function resendEmail(token, secret) {
   const sheet = ss.getSheetByName(SHEET_CANDIDATES);
   const data  = sheet.getDataRange().getValues();
 
+  var reqToken = String(token || '').trim();
   for (var i = 1; i < data.length; i++) {
-    if (data[i][4] === token) {
+    if (String(data[i][4] || '').trim() === reqToken) {
       var nome    = data[i][1];
       var email   = data[i][2];
       var vaga    = data[i][3];
-      var formUrl = CONFIG.FORM_URL + '?token=' + token;
-      sendCandidateEmail(nome, email, token, vaga, formUrl);
+      var formUrl = CONFIG.FORM_URL + '?token=' + encodeURIComponent(reqToken);
+      sendCandidateEmail(nome, email, reqToken, vaga, formUrl);
       return { success: true };
     }
   }
@@ -259,38 +264,71 @@ function getCandidates(secret) {
 
 // ============================================================
 // FUNÇÃO: Obter Resposta de um Candidato (admin)
+// Otimizada para alta performance: busca apenas a Coluna 1
+// de trás para frente para identificar a linha da resposta e
+// lê exclusivamente os valores daquela linha específica.
 // ============================================================
 function getResponse(token, secret) {
   if (secret !== CONFIG.ADMIN_SECRET) return { error: 'Não autorizado' };
   if (!token) return { error: 'Token obrigatório' };
-  ensureSheets();
 
   var ss    = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
   var sheet = ss.getSheetByName(SHEET_RESPONSES);
-  var data  = sheet.getDataRange().getValues();
-  if (data.length <= 1) return { error: 'Nenhuma resposta encontrada' };
+  if (!sheet) return { error: 'Aba de respostas não encontrada' };
+  
+  var lastRow = sheet.getLastRow();
+  var lastCol = sheet.getLastColumn();
+  if (lastRow <= 1 || lastCol < 1) return { error: 'Nenhuma resposta encontrada' };
 
-  var headers = data[0];
+  var reqToken = String(token || '').trim();
 
-  // Buscar pdfUrl na aba Candidatos
-  var pdfUrl = '';
-  try {
-    var cSheet2 = ss.getSheetByName(SHEET_CANDIDATES);
-    var cData2  = cSheet2.getDataRange().getValues();
-    for (var k = 1; k < cData2.length; k++) {
-      if (cData2[k][4] === token) { pdfUrl = cData2[k][8] || ''; break; }
-    }
-  } catch(e) {}
-
-  for (var i = 1; i < data.length; i++) {
-    if (data[i][0] === token) {
-      var response = {};
-      headers.forEach(function(h, j) { response[h] = data[i][j] || ''; });
-      response.pdfUrl = pdfUrl;
-      return { success: true, response: response };
+  // Lê apenas a Coluna 1 (Token) para localizar a linha com velocidade máxima
+  var tokensCol = sheet.getRange(1, 1, lastRow, 1).getValues();
+  var targetRow = -1;
+  for (var i = tokensCol.length - 1; i >= 1; i--) {
+    if (String(tokensCol[i][0] || '').trim() === reqToken) {
+      targetRow = i + 1;
+      break;
     }
   }
-  return { error: 'Resposta não encontrada para este candidato' };
+
+  if (targetRow === -1) {
+    return { error: 'Resposta não encontrada para este candidato' };
+  }
+
+  // Lê apenas o cabeçalho e a linha exata da resposta do candidato
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var rowValues = sheet.getRange(targetRow, 1, 1, lastCol).getValues()[0];
+
+  // Buscar pdfUrl da aba Candidatos de forma otimizada
+  var pdfUrl = '';
+  try {
+    var cSheet = ss.getSheetByName(SHEET_CANDIDATES);
+    if (cSheet) {
+      var cLastRow = cSheet.getLastRow();
+      if (cLastRow > 1) {
+        var cTokens = cSheet.getRange(1, 5, cLastRow, 1).getValues(); // Coluna 5: Token
+        for (var k = cTokens.length - 1; k >= 1; k--) {
+          if (String(cTokens[k][0] || '').trim() === reqToken) {
+            pdfUrl = cSheet.getRange(k + 1, 9).getValue() || ''; // Coluna 9: PDFUrl
+            break;
+          }
+        }
+      }
+    }
+  } catch(e) {
+    Logger.log('Erro ao buscar pdfUrl em getResponse: ' + e.message);
+  }
+
+  var response = {};
+  headers.forEach(function(h, j) {
+    response[h] = rowValues[j] !== undefined && rowValues[j] !== null ? rowValues[j] : '';
+  });
+  if (pdfUrl && !response.pdfUrl) {
+    response.pdfUrl = pdfUrl;
+  }
+
+  return { success: true, response: response };
 }
 
 // ============================================================
@@ -330,9 +368,8 @@ function submitForm(data) {
   if (!cSheet) return { error: 'Planilha de candidatos não encontrada.' };
 
   // ============================================================
-  // LOCK ESCOPO 1: verificar status e reservar o token
-  // Lock com timeout de 30s para absorver picos de submissões simultâneas.
-  // Não usar return dentro do try para evitar estados inconsistentes.
+  // LOCK ÚNICO: cobre verificação de status + gravação na planilha
+  // Elimina janela TOCTOU entre checagem de status e appendRow.
   // ============================================================
   var lock = LockService.getScriptLock();
   var lockObtido = false;
@@ -345,22 +382,22 @@ function submitForm(data) {
     };
   }
 
-  var candidateName          = '';
-  var candidateRow           = -1;
-  var candidateEmail         = '';
-  var candidateVaga          = '';
-  var candidateRegistradoPor = '';
-  var now                    = formatDate(new Date());
-  var alreadySubmitted       = false; // flag: não usar return dentro do try com lock
-
   try {
+    var candidateName          = '';
+    var candidateRow           = -1;
+    var candidateEmail         = '';
+    var candidateVaga          = '';
+    var candidateRegistradoPor = '';
+    var now                    = formatDate(new Date());
+    var alreadySubmitted       = false;
+
     var cData    = cSheet.getDataRange().getValues();
     var reqToken = String(token || '').trim();
 
     for (var i = 1; i < cData.length; i++) {
       if (String(cData[i][4] || '').trim() === reqToken) {
         if (String(cData[i][5] || '').trim() === 'Concluído') {
-          alreadySubmitted = true; // ✅ flag em vez de return direto
+          alreadySubmitted = true;
         } else {
           candidateName          = cData[i][1];
           candidateEmail         = cData[i][2] || '';
@@ -371,46 +408,18 @@ function submitForm(data) {
         break;
       }
     }
-  } finally {
-    // Liberar lock IMEDIATAMENTE após verificar o status
-    try { lock.releaseLock(); } catch(e) {}
-  }
 
-  // Verificações pós-lock (sem lock ativo — seguro usar return aqui)
-  if (alreadySubmitted) {
-    return { error: 'Formulário já preenchido anteriormente.' };
-  }
-  if (candidateRow === -1) {
-    return { error: 'Token não encontrado. O link pode ser inválido ou expirado.' };
-  }
+    if (alreadySubmitted) {
+      return { error: 'Formulário já preenchido anteriormente.' };
+    }
+    if (candidateRow === -1) {
+      return { error: 'Token não encontrado. O link pode ser inválido ou expirado.' };
+    }
 
-  // ============================================================
-  // PDF é gerado exclusivamente via uploadPDF (etapa 3 do front-end).
-  // O submitForm grava apenas os dados textuais — sem pdfBase64.
-  // Isso evita duplicidade, reduz tempo de execução e elimina
-  // o risco de timeout por payload grande no submitForm.
-  // ============================================================
-  var pdfUrl   = ''; // preenchido depois pelo uploadPDF
-  var pdfError = '';
+    // PDF é gerado exclusivamente via uploadPDF (etapa 3 do front-end).
+    var pdfUrl   = '';
+    var pdfError = '';
 
-  // ============================================================
-  // LOCK ESCOPO 2: gravar dados na planilha (appendRow + status)
-  // Lock com timeout de 30s para garantir conclusão sem descarte de submissão.
-  // ============================================================
-  var lock2 = LockService.getScriptLock();
-  var lock2Obtido = false;
-  try { lock2Obtido = lock2.tryLock(30000); } catch(e) {}
-
-  if (!lock2Obtido) {
-    _registrarErro(ss, token, candidateName, 'LOCK2_TIMEOUT', 'Não foi possível obter lock para gravar resposta');
-    return {
-      error: 'Servidor ocupado ao gravar dados. Tente novamente.',
-      code: 'LOCK_TIMEOUT'
-    };
-  }
-
-  try {
-    // ✅ FIX CRÍTICO: rSheet declarada aqui — era a causa raiz do bug
     var rSheet = ss.getSheetByName(SHEET_RESPONSES);
     if (!rSheet) {
       ensureSheets();
@@ -421,20 +430,25 @@ function submitForm(data) {
       return { error: 'Planilha de respostas não encontrada. Contate o RH.' };
     }
 
-    var fd    = data.formData || {};
+    var fd = data.formData || {};
 
-    // ── Helper: formata CPF preservando 11 dígitos como texto (evita perda do zero inicial no Sheets) ──
-    function stripMask(val) {
+    // ── Helpers de CPF: stripMaskDigits retorna 11 dígitos puros; stripMask adiciona apóstrofo para célula única ──
+    function stripMaskDigits(val) {
       var digits = String(val || '').replace(/\D/g, '');
       if (!digits) return '';
       if (digits.length <= 11) {
         digits = ("00000000000" + digits).slice(-11);
       }
-      return "'" + digits;
+      return digits;
+    }
+
+    function stripMask(val) {
+      var digits = stripMaskDigits(val);
+      return digits ? ("'" + digits) : '';
     }
 
     var depIR = (fd.dependentesIR || []).map(function(d) {
-      return (d.nome || '') + ' | CPF: ' + stripMask(d.cpf) + ' | Parentesco: ' + (d.parentesco || '');
+      return (d.nome || '') + ' | CPF: ' + stripMaskDigits(d.cpf) + ' | Parentesco: ' + (d.parentesco || '');
     }).join(' ;; ');
 
     // Mapeamento dinâmico de campos pelo cabeçalho da planilha
@@ -446,6 +460,7 @@ function submitForm(data) {
       'vaga': candidateVaga || fd.vaga || '',
       'cargo': candidateVaga || fd.vaga || '',
       'funcao': candidateVaga || fd.vaga || '',
+      'função': candidateVaga || fd.vaga || '',
       'contratante': candidateRegistradoPor || fd.registradoPor || '',
       'registradopor': candidateRegistradoPor || fd.registradoPor || '',
       'cadastradopor': candidateRegistradoPor || fd.registradoPor || '',
@@ -571,7 +586,7 @@ function submitForm(data) {
     };
 
   } finally {
-    try { lock2.releaseLock(); } catch(e) {}
+    try { lock.releaseLock(); } catch(e) {}
   }
 }
 
@@ -628,6 +643,11 @@ function uploadPDF(data) {
   try {
     var base64Data = data.pdfBase64.split(';base64,')[1] || data.pdfBase64;
     var pdfBytes   = Utilities.base64Decode(base64Data);
+    // Valida assinatura mágica %PDF- (0x25 0x50 0x44 0x46 0x2D)
+    if (!pdfBytes || pdfBytes.length < 5 ||
+        pdfBytes[0] !== 37 || pdfBytes[1] !== 80 || pdfBytes[2] !== 68 || pdfBytes[3] !== 70 || pdfBytes[4] !== 45) {
+      return { error: 'Arquivo inválido: o conteúdo enviado não é um PDF válido.' };
+    }
     var pdfBlob    = Utilities.newBlob(pdfBytes, 'application/pdf',
       'Ficha_Cadastro_' + candidateName.replace(/\s+/g, '_').substring(0, 30) + '.pdf');
     var folder = DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
@@ -636,34 +656,55 @@ function uploadPDF(data) {
     pdfUrl = 'https://drive.google.com/file/d/' + file.getId() + '/view';
     Logger.log('✅ uploadPDF: PDF salvo no Drive para ' + candidateName + ': ' + pdfUrl);
 
-    // ── Atualizar aba Candidatos (coluna 9 = PDFUrl) ─────────────────
-    cSheet.getRange(candidateRow, 9).setValue(pdfUrl);
+    // ── Adquirir lock para relocalizar linhas com segurança após upload ao Drive ──
+    var lock = LockService.getScriptLock();
+    var lockObtido = false;
+    try { lockObtido = lock.tryLock(25000); } catch(e) {}
 
-    // ── Atualizar aba Respostas (busca coluna PDFUrl pelo cabeçalho) ──
-    var rData = rSheet.getDataRange().getValues();
-    var rHeaders = rData[0];
+    try {
+      // Relocaliza candidateRow caso linhas tenham sido excluídas durante o upload
+      var cDataNow = cSheet.getDataRange().getValues();
+      var currentRow = -1;
+      for (var k = 1; k < cDataNow.length; k++) {
+        if (String(cDataNow[k][4] || '').trim() === reqToken) {
+          currentRow = k + 1;
+          break;
+        }
+      }
+      if (currentRow !== -1) {
+        cSheet.getRange(currentRow, 9).setValue(pdfUrl);
+      }
 
-    // Localiza a coluna PDFUrl de forma robusta (case-insensitive)
-    var pdfColIdx = -1;
-    for (var c = 0; c < rHeaders.length; c++) {
-      var hKey = String(rHeaders[c] || '').toLowerCase().trim();
-      if (hKey === 'pdfurl' || hKey === 'pdf url' || hKey === 'pdf_url') {
-        pdfColIdx = c;
-        break;
+      // ── Atualizar aba Respostas (busca coluna PDFUrl pelo cabeçalho) ──
+      var rData = rSheet.getDataRange().getValues();
+      var rHeaders = rData[0];
+
+      // Localiza a coluna PDFUrl de forma robusta (case-insensitive)
+      var pdfColIdx = -1;
+      for (var c = 0; c < rHeaders.length; c++) {
+        var hKey = String(rHeaders[c] || '').toLowerCase().trim();
+        if (hKey === 'pdfurl' || hKey === 'pdf url' || hKey === 'pdf_url') {
+          pdfColIdx = c;
+          break;
+        }
+      }
+      // Fallback: última coluna se não encontrou pelo nome
+      if (pdfColIdx === -1) pdfColIdx = rHeaders.length - 1;
+
+      for (var j = rData.length - 1; j >= 1; j--) {
+        if (String(rData[j][0] || '').trim() === reqToken) {
+          rSheet.getRange(j + 1, pdfColIdx + 1).setValue(pdfUrl);
+          Logger.log('✅ uploadPDF: PDFUrl atualizado na aba Respostas linha ' + (j + 1));
+          break;
+        }
+      }
+
+      SpreadsheetApp.flush();
+    } finally {
+      if (lockObtido) {
+        try { lock.releaseLock(); } catch(e) {}
       }
     }
-    // Fallback: última coluna se não encontrou pelo nome
-    if (pdfColIdx === -1) pdfColIdx = rHeaders.length - 1;
-
-    for (var j = 1; j < rData.length; j++) {
-      if (String(rData[j][0] || '').trim() === reqToken) {
-        rSheet.getRange(j + 1, pdfColIdx + 1).setValue(pdfUrl);
-        Logger.log('✅ uploadPDF: PDFUrl atualizado na aba Respostas linha ' + (j + 1));
-        break;
-      }
-    }
-
-    SpreadsheetApp.flush();
     return { success: true, pdfUrl: pdfUrl };
 
   } catch (pdfErr) {
@@ -696,10 +737,16 @@ function _registrarErro(ss, token, nome, tipoErro, mensagem) {
 // AUXILIARES
 // ============================================================
 function generateToken() {
-  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  var t = '';
-  for (var i = 0; i < 24; i++) t += chars[Math.floor(Math.random() * chars.length)];
-  return t;
+  return Utilities.getUuid().replace(/-/g, '').substring(0, 24);
+}
+
+function escapeHtmlEmail(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function formatDate(d) {
@@ -707,6 +754,9 @@ function formatDate(d) {
 }
 
 function sendCandidateEmail(nome, email, token, vaga, formUrl) {
+  var safeNome = escapeHtmlEmail(nome);
+  var safeVaga = escapeHtmlEmail(vaga);
+  var safeUrl  = escapeHtmlEmail(formUrl);
   var html = '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,sans-serif;">' +
     '<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:40px 16px;">' +
     '<table width="600" style="background:white;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.10);">' +
@@ -715,11 +765,11 @@ function sendCandidateEmail(nome, email, token, vaga, formUrl) {
     '<p style="color:rgba(255,255,255,.75);margin:6px 0 0;font-size:13px;">Gestão Empresarial Ltda</p></td></tr>' +
     '<tr><td style="padding:36px 40px;">' +
     '<h2 style="color:#211551;margin:0 0 16px;font-size:20px;">Ficha de Cadastro de Admissão</h2>' +
-    '<p style="color:#475569;line-height:1.8;margin:0 0 12px;">Olá, <strong>' + nome + '</strong>!</p>' +
-    '<p style="color:#475569;line-height:1.8;margin:0 0 28px;">Você foi convidado(a) a preencher a Ficha de Cadastro para a vaga de <strong>' + vaga + '</strong> na Premier Logistics.</p>' +
+    '<p style="color:#475569;line-height:1.8;margin:0 0 12px;">Olá, <strong>' + safeNome + '</strong>!</p>' +
+    '<p style="color:#475569;line-height:1.8;margin:0 0 28px;">Você foi convidado(a) a preencher a Ficha de Cadastro para a vaga de <strong>' + safeVaga + '</strong> na Premier Logistics.</p>' +
     '<div style="text-align:center;margin:32px 0;">' +
-    '<a href="' + formUrl + '" style="background:#E8761A;color:white;padding:15px 36px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;display:inline-block;">Preencher Meu Formulário</a></div>' +
-    '<p style="color:#94a3b8;font-size:12px;margin:0;line-height:1.7;">⚠️ Este link é pessoal e intransferível.<br>Link direto: <a href="' + formUrl + '" style="color:#3b82f6;word-break:break-all;">' + formUrl + '</a></p>' +
+    '<a href="' + safeUrl + '" style="background:#E8761A;color:white;padding:15px 36px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;display:inline-block;">Preencher Meu Formulário</a></div>' +
+    '<p style="color:#94a3b8;font-size:12px;margin:0;line-height:1.7;">⚠️ Este link é pessoal e intransferível.<br>Link direto: <a href="' + safeUrl + '" style="color:#3b82f6;word-break:break-all;">' + safeUrl + '</a></p>' +
     '</td></tr><tr><td style="background:#f8fafc;padding:20px 40px;border-top:1px solid #e2e8f0;">' +
     '<p style="color:#94a3b8;font-size:12px;margin:0;text-align:center;">Equipe de Recursos Humanos · Premier Logistics Gestão Empresarial Ltda</p></td></tr>' +
     '</table></td></tr></table></body></html>';
@@ -736,6 +786,14 @@ function ensureSheets(forceMigration) {
 
   // Retorno imediato de alta performance se as abas já existem e estão estruturadas
   if (!forceMigration && cs && rs && cs.getLastRow() > 0 && rs.getLastRow() > 0) {
+    // Garante existência da aba de log de erros sem rodar migrações pesadas
+    var esQuick = ss.getSheetByName('Erros_Submissao');
+    if (!esQuick) {
+      esQuick = ss.insertSheet('Erros_Submissao');
+      esQuick.appendRow(['Token', 'NomeCandidato', 'Timestamp', 'TipoErro', 'MensagemErro']);
+      esQuick.setFrozenRows(1);
+      esQuick.getRange('1:1').setFontWeight('bold').setBackground('#8b0000').setFontColor('white');
+    }
     return;
   }
 
@@ -929,27 +987,42 @@ function jsonResponse(data) {
 
 function resetCandidateStatus(token, secret) {
   if (secret !== CONFIG.ADMIN_SECRET) return { error: 'Não autorizado' };
-  var ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  var cs = ss.getSheetByName(SHEET_CANDIDATES);
-  var cData = cs.getDataRange().getValues();
-  for (var i = 1; i < cData.length; i++) {
-    if (cData[i][4] === token) {
-      cs.getRange(i + 1, 6).setValue('Pendente');
-      cs.getRange(i + 1, 8).setValue('');
-      
-      // Também remover da aba Respostas se existir
-      var rs = ss.getSheetByName(SHEET_RESPONSES);
-      var rData = rs.getDataRange().getValues();
-      for (var j = 1; j < rData.length; j++) {
-        if (rData[j][0] === token) {
-          rs.deleteRow(j + 1);
-          break;
+  var reqToken = String(token || '').trim();
+  if (!reqToken) return { error: 'Token obrigatório' };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { error: 'Servidor ocupado. Tente novamente.' };
+
+  try {
+    var ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+    var cs = ss.getSheetByName(SHEET_CANDIDATES);
+    if (!cs) return { error: 'Planilha de candidatos não encontrada' };
+
+    var cData = cs.getDataRange().getValues();
+    for (var i = 1; i < cData.length; i++) {
+      if (String(cData[i][4] || '').trim() === reqToken) {
+        cs.getRange(i + 1, 6).setValue('Pendente');
+        cs.getRange(i + 1, 8).setValue('');
+        cs.getRange(i + 1, 9).setValue(''); // Limpa PDFUrl para permitir novo upload
+
+        // Remover todas as ocorrências na aba Respostas se existirem
+        var rs = ss.getSheetByName(SHEET_RESPONSES);
+        if (rs) {
+          var rData = rs.getDataRange().getValues();
+          for (var j = rData.length - 1; j >= 1; j--) {
+            if (String(rData[j][0] || '').trim() === reqToken) {
+              rs.deleteRow(j + 1);
+            }
+          }
         }
+        SpreadsheetApp.flush();
+        return { success: true };
       }
-      return { success: true };
     }
+    return { error: 'Candidato não encontrado' };
+  } finally {
+    try { lock.releaseLock(); } catch(e) {}
   }
-  return { error: 'Candidato não encontrado' };
 }
 
 // ============================================================
@@ -957,31 +1030,39 @@ function resetCandidateStatus(token, secret) {
 // ============================================================
 function deleteCandidate(token, secret) {
   if (secret !== CONFIG.ADMIN_SECRET) return { error: 'Não autorizado' };
-  if (!token) return { error: 'Token obrigatório' };
+  var reqToken = String(token || '').trim();
+  if (!reqToken) return { error: 'Token obrigatório' };
 
-  var ss    = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  var sheet = ss.getSheetByName(SHEET_CANDIDATES);
-  if (!sheet) return { error: 'Planilha não encontrada' };
-  var data  = sheet.getDataRange().getValues();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { error: 'Servidor ocupado. Tente novamente.' };
 
-  for (var i = 1; i < data.length; i++) {
-    if (String(data[i][4] || '').trim() === token.trim()) {
-      sheet.deleteRow(i + 1);
-      // Remover da aba Respostas também se houver
-      var rs = ss.getSheetByName(SHEET_RESPONSES);
-      if (rs) {
-        var rData = rs.getDataRange().getValues();
-        for (var j = 1; j < rData.length; j++) {
-          if (String(rData[j][0] || '').trim() === token.trim()) {
-            rs.deleteRow(j + 1);
-            break;
+  try {
+    var ss    = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+    var sheet = ss.getSheetByName(SHEET_CANDIDATES);
+    if (!sheet) return { error: 'Planilha não encontrada' };
+    var data  = sheet.getDataRange().getValues();
+
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][4] || '').trim() === reqToken) {
+        sheet.deleteRow(i + 1);
+        // Remover todas as ocorrências na aba Respostas se houver
+        var rs = ss.getSheetByName(SHEET_RESPONSES);
+        if (rs) {
+          var rData = rs.getDataRange().getValues();
+          for (var j = rData.length - 1; j >= 1; j--) {
+            if (String(rData[j][0] || '').trim() === reqToken) {
+              rs.deleteRow(j + 1);
+            }
           }
         }
+        SpreadsheetApp.flush();
+        return { success: true, message: 'Candidato excluído com sucesso.' };
       }
-      return { success: true, message: 'Candidato excluído com sucesso.' };
     }
+    return { error: 'Candidato não encontrado' };
+  } finally {
+    try { lock.releaseLock(); } catch(e) {}
   }
-  return { error: 'Candidato não encontrado' };
 }
 
 // ============================================================
@@ -1072,14 +1153,14 @@ function cleanTestResponses(secret) {
   var deletedFromResponses = 0;
   var deletedFromCandidates = 0;
   
-  // 1. Limpar da aba Respostas
+  // 1. Limpar da aba Respostas (compara apenas Token, NomeCandidato e NomeCompleto — nunca Contratante/RegistradoPor)
   var rs = ss.getSheetByName(SHEET_RESPONSES);
   if (rs) {
     var rData = rs.getDataRange().getValues();
     for (var i = rData.length - 1; i >= 1; i--) {
-      var rowStr = rData[i].join(' ').toLowerCase();
+      var targetStr = [rData[i][0], rData[i][2], rData[i][5]].join(' ').toLowerCase();
       var shouldDelete = tokensOrNamesToRemove.some(function(item) {
-        return rowStr.indexOf(item.toLowerCase()) !== -1;
+        return targetStr.indexOf(item.toLowerCase()) !== -1;
       });
       if (shouldDelete) {
         rs.deleteRow(i + 1);
@@ -1088,14 +1169,14 @@ function cleanTestResponses(secret) {
     }
   }
   
-  // 2. Limpar da aba Candidatos
+  // 2. Limpar da aba Candidatos (compara apenas Nome e Token — nunca RegistradoPor)
   var cs = ss.getSheetByName(SHEET_CANDIDATES);
   if (cs) {
     var cData = cs.getDataRange().getValues();
     for (var j = cData.length - 1; j >= 1; j--) {
-      var cRowStr = cData[j].join(' ').toLowerCase();
+      var cTargetStr = [cData[j][1], cData[j][4]].join(' ').toLowerCase();
       var shouldDeleteC = tokensOrNamesToRemove.some(function(item) {
-        return cRowStr.indexOf(item.toLowerCase()) !== -1;
+        return cTargetStr.indexOf(item.toLowerCase()) !== -1;
       });
       if (shouldDeleteC) {
         cs.deleteRow(j + 1);
@@ -1121,70 +1202,84 @@ function cleanTestResponses(secret) {
 function syncStatuses(secret) {
   if (secret !== CONFIG.ADMIN_SECRET) return { error: 'Não autorizado' };
 
-  var ss      = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  var cSheet  = ss.getSheetByName(SHEET_CANDIDATES);
-  var rSheet  = ss.getSheetByName(SHEET_RESPONSES);
-  if (!cSheet || !rSheet) return { error: 'Planilhas de controle não encontradas.' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { error: 'Servidor ocupado. Tente novamente.' };
 
-  var cRange  = cSheet.getDataRange();
-  var cData   = cRange.getValues();
-  var rData   = rSheet.getDataRange().getValues();
+  try {
+    var ss      = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+    var cSheet  = ss.getSheetByName(SHEET_CANDIDATES);
+    var rSheet  = ss.getSheetByName(SHEET_RESPONSES);
+    if (!cSheet || !rSheet) return { error: 'Planilhas de controle não encontradas.' };
 
-  // Construir um mapa: token → { dataPreenchimento, pdfUrl } a partir das Respostas
-  // Colunas Respostas: [0]=Token [1]=DataPreenchimento [2]=NomeCandidato ... [last]=PDFUrl
-  var responseMap = {};
-  for (var r = 1; r < rData.length; r++) {
-    var tok  = String(rData[r][0] || '').trim();
-    var date = String(rData[r][1] || '').trim();
-    var pdf  = String(rData[r][rData[r].length - 1] || '').trim();
-    if (tok) responseMap[tok] = { date: date, pdf: pdf };
-  }
+    var cRange  = cSheet.getDataRange();
+    var cData   = cRange.getValues();
+    var rData   = rSheet.getDataRange().getValues();
 
-  var updated = 0;
-  var skipped = 0;
+    // Localiza coluna PDFUrl pelo cabeçalho de forma robusta
+    var rHeaders = rData[0] || [];
+    var pdfColIdx = rHeaders.length - 1;
+    for (var h = 0; h < rHeaders.length; h++) {
+      var hk = String(rHeaders[h] || '').toLowerCase().trim();
+      if (hk === 'pdfurl' || hk === 'pdf url' || hk === 'pdf_url') { pdfColIdx = h; break; }
+    }
 
-  // Percorrer candidatos e corrigir em memória os que têm resposta mas estão Pendente
-  for (var i = 1; i < cData.length; i++) {
-    var candidateToken  = String(cData[i][4] || '').trim();
-    var candidateStatus = String(cData[i][5] || '').trim();
+    // Construir um mapa: token → { dataPreenchimento, pdfUrl } a partir das Respostas
+    var responseMap = {};
+    for (var r = 1; r < rData.length; r++) {
+      var tok  = String(rData[r][0] || '').trim();
+      var date = String(rData[r][1] || '').trim();
+      var pdf  = String(rData[r][pdfColIdx] || '').trim();
+      if (tok) responseMap[tok] = { date: date, pdf: pdf };
+    }
 
-    if (!candidateToken) continue;
+    var updated = 0;
+    var skipped = 0;
 
-    if (responseMap[candidateToken]) {
-      if (candidateStatus !== 'Concluído') {
-        cData[i][5] = 'Concluído';
+    // Percorrer candidatos e corrigir em memória os que têm resposta mas estão Pendente
+    for (var i = 1; i < cData.length; i++) {
+      var candidateToken  = String(cData[i][4] || '').trim();
+      var candidateStatus = String(cData[i][5] || '').trim();
 
-        // Preencher data de preenchimento se estiver vazia
-        if (!cData[i][7] && responseMap[candidateToken].date) {
-          cData[i][7] = responseMap[candidateToken].date;
+      if (!candidateToken) continue;
+
+      if (responseMap[candidateToken]) {
+        if (candidateStatus !== 'Concluído') {
+          cData[i][5] = 'Concluído';
+
+          // Preencher data de preenchimento se estiver vazia
+          if (!cData[i][7] && responseMap[candidateToken].date) {
+            cData[i][7] = responseMap[candidateToken].date;
+          }
+
+          // Preencher PDF URL se estiver vazia
+          if (!cData[i][8] && responseMap[candidateToken].pdf) {
+            cData[i][8] = responseMap[candidateToken].pdf;
+          }
+
+          updated++;
+          Logger.log('✅ Corrigido: ' + cData[i][1] + ' | Token: ' + candidateToken);
+        } else {
+          skipped++; // Já estava Concluído — OK
         }
-
-        // Preencher PDF URL se estiver vazia
-        if (!cData[i][8] && responseMap[candidateToken].pdf) {
-          cData[i][8] = responseMap[candidateToken].pdf;
-        }
-
-        updated++;
-        Logger.log('✅ Corrigido: ' + cData[i][1] + ' | Token: ' + candidateToken);
-      } else {
-        skipped++; // Já estava Concluído — OK
       }
     }
-  }
 
-  // ✅ Grava tudo em uma ÚNICA chamada de setValues se houve alterações
-  if (updated > 0) {
-    cRange.setValues(cData);
-    SpreadsheetApp.flush();
-    Logger.log('✅ ' + updated + ' status gravados em lote com sucesso.');
-  }
+    // ✅ Grava tudo em uma ÚNICA chamada de setValues se houve alterações
+    if (updated > 0) {
+      cRange.setValues(cData);
+      SpreadsheetApp.flush();
+      Logger.log('✅ ' + updated + ' status gravados em lote com sucesso.');
+    }
 
-  return {
-    success: true,
-    updated: updated,
-    alreadyCorrect: skipped,
-    message: updated + ' candidato(s) tiveram o status corrigido para Concluído. ' + skipped + ' já estavam corretos.'
-  };
+    return {
+      success: true,
+      updated: updated,
+      alreadyCorrect: skipped,
+      message: updated + ' candidato(s) tiveram o status corrigido para Concluído. ' + skipped + ' já estavam corretos.'
+    };
+  } finally {
+    try { lock.releaseLock(); } catch(e) {}
+  }
 }
 
 // ============================================================
@@ -1202,6 +1297,10 @@ function bulkConcluirByDate(secret, dataLimite) {
   if (limiteParts.length !== 3) return { error: 'Formato de data inválido. Use YYYY-MM-DD' };
   var limiteDate = new Date(parseInt(limiteParts[0]), parseInt(limiteParts[1]) - 1, parseInt(limiteParts[2]), 23, 59, 59, 999);
 
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return { error: 'Servidor ocupado. Tente novamente.' };
+
+  try {
   var ss     = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
   var cSheet = ss.getSheetByName(SHEET_CANDIDATES);
   if (!cSheet) return { error: 'Planilha de candidatos não encontrada.' };
@@ -1220,18 +1319,17 @@ function bulkConcluirByDate(secret, dataLimite) {
     // Só processa candidatos Pendentes
     if (status !== 'Pendente') { skipped++; continue; }
 
-    // Converter dataEnvio para Date
+    // Converter dataEnvio para Date (testa formato brasileiro dd/MM/yyyy ANTES de new Date)
     var envioDate = null;
     if (dataEnvio instanceof Date) {
       envioDate = dataEnvio;
     } else if (typeof dataEnvio === 'string' && dataEnvio.trim() !== '') {
       var iso = dataEnvio.trim();
-      envioDate = new Date(iso);
-      if (isNaN(envioDate.getTime())) {
-        var match = iso.match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/);
-        if (match) {
-          envioDate = new Date(parseInt(match[3]), parseInt(match[2]) - 1, parseInt(match[1]), parseInt(match[4]), parseInt(match[5]));
-        }
+      var match = iso.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+      if (match) {
+        envioDate = new Date(parseInt(match[3]), parseInt(match[2]) - 1, parseInt(match[1]), match[4] ? parseInt(match[4]) : 0, match[5] ? parseInt(match[5]) : 0);
+      } else {
+        envioDate = new Date(iso);
       }
     } else if (typeof dataEnvio === 'number') {
       envioDate = new Date((dataEnvio - 25569) * 86400 * 1000);
@@ -1268,6 +1366,9 @@ function bulkConcluirByDate(secret, dataLimite) {
     updatedNames: updatedNames,
     message: updated + ' candidato(s) marcados como Concluído. ' + skipped + ' ignorados (já Concluído ou após a data limite). ' + errors.length + ' erro(s).'
   };
+  } finally {
+    try { lock.releaseLock(); } catch(e) {}
+  }
 }
 
 // ============================================================
@@ -1620,6 +1721,12 @@ function excluirPendentesPorData(secret, dataLimiteStr) {
     return { error: 'Data limite inválida. Use o formato DD/MM/YYYY ou YYYY-MM-DD.' };
   }
 
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    return { error: 'Servidor ocupado com outra operação. Aguarde alguns segundos e tente novamente.' };
+  }
+
+  try {
   ensureSheets();
   var ss    = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
   var sheet = ss.getSheetByName(SHEET_CANDIDATES);
@@ -1628,18 +1735,6 @@ function excluirPendentesPorData(secret, dataLimiteStr) {
   if (data.length <= 1) {
     Logger.log('Planilha sem candidatos cadastrados.');
     return { success: true, message: 'Planilha sem registros para processar.', totalExcluidos: 0 };
-  }
-
-  // 1. BACKUP AUTOMÁTICO DE SEGURANÇA DA ABA CANDIDATOS
-  var agora = new Date();
-  var stamp = Utilities.formatDate(agora, 'America/Sao_Paulo', 'yyyyMMdd_HHmmss');
-  var nomeBkp = 'Bkp_Candidatos_' + stamp;
-  try {
-    var bkpSheet = sheet.copyTo(ss);
-    bkpSheet.setName(nomeBkp);
-    Logger.log('🛡️ BACKUP CRIADO COM SUCESSO: Aba "' + nomeBkp + '"');
-  } catch (errBkp) {
-    Logger.log('⚠️ Aviso ao criar backup: ' + errBkp.message);
   }
 
   var cabecalho = data[0];
@@ -1709,7 +1804,7 @@ function excluirPendentesPorData(secret, dataLimiteStr) {
       });
       if (token) tokensExcluidos[token] = true;
     } else {
-      // Pendente, mas de data posterior a 31/08/2026 (ex: setembro/2026 recente)
+      // Pendente, mas de data posterior à data limite
       linhasManter.push(linha);
       mantidosPendentesAposData++;
     }
@@ -1728,9 +1823,21 @@ function excluirPendentesPorData(secret, dataLimiteStr) {
       success: true,
       totalExcluidos: 0,
       totalMantidos: linhasManter.length - 1,
-      backupCriado: nomeBkp,
+      backupCriado: '',
       message: 'Nenhum candidato pendente até ' + dataLimiteStr + ' encontrado para exclusão.'
     };
+  }
+
+  // 1. BACKUP AUTOMÁTICO DE SEGURANÇA (criado apenas quando há registros a excluir)
+  var agora = new Date();
+  var stamp = Utilities.formatDate(agora, 'America/Sao_Paulo', 'yyyyMMdd_HHmmss');
+  var nomeBkp = 'Bkp_Candidatos_' + stamp;
+  try {
+    var bkpSheet = sheet.copyTo(ss);
+    bkpSheet.setName(nomeBkp);
+    Logger.log('🛡️ BACKUP CRIADO COM SUCESSO: Aba "' + nomeBkp + '"');
+  } catch (errBkp) {
+    Logger.log('⚠️ Aviso ao criar backup: ' + errBkp.message);
   }
 
   // 2. ATUALIZAR A ABA CANDIDATOS EM UMA ÚNICA OPERAÇÃO RÁPIDA
@@ -1775,6 +1882,8 @@ function excluirPendentesPorData(secret, dataLimiteStr) {
     }
   }
 
+  SpreadsheetApp.flush();
+
   Logger.log('====================================================');
   Logger.log('✅ EXCLUSÃO CONCLUÍDA COM SUCESSO!');
   Logger.log(' - Total de pendentes excluídos: ' + excluidos.length);
@@ -1790,5 +1899,8 @@ function excluirPendentesPorData(secret, dataLimiteStr) {
     dataLimite: dataLimiteStr,
     message: 'Sucesso! ' + excluidos.length + ' candidatos com status Pendente até ' + dataLimiteStr + ' foram excluídos. A planilha foi otimizada e o backup foi salvo na aba "' + nomeBkp + '".'
   };
+  } finally {
+    try { lock.releaseLock(); } catch(e) {}
+  }
 }
 

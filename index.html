@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@300;400;500;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,600;1,600;1,700&family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
 
   <script>
@@ -28,16 +28,16 @@
       theme: {
         extend: {
           colors: {
-            'premier-blue': '#211551',
-            'premier-blue-dark': '#150d36',
-            'premier-blue-light': '#3c2980',
-            'premier-gold': '#CCA352',
-            'premier-gold-hover': '#B58E3C',
-            'premier-gold-light': '#F7EEDB',
+            'premier-blue': '#081224',
+            'premier-blue-dark': '#050b16',
+            'premier-blue-light': '#1d4ed8',
+            'premier-gold': '#2563eb',
+            'premier-gold-hover': '#1d4ed8',
+            'premier-gold-light': '#eff6ff',
             // Mapeamentos de fallback para garantir compatibilidade retroativa
-            'premier-orange': '#CCA352',
-            'premier-orange-hover': '#B58E3C',
-            'premier-orange-light': '#F7EEDB',
+            'premier-orange': '#2563eb',
+            'premier-orange-hover': '#1d4ed8',
+            'premier-orange-light': '#eff6ff',
           },
           fontFamily: {
             sans: ['Montserrat', 'sans-serif'],
@@ -79,6 +79,41 @@
     input[type="email"]::placeholder {
       text-transform: none;
     }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
+    input[type="number"],
+    select,
+    textarea {
+      background-color: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 0.75rem;
+      padding: 0.625rem 0.875rem;
+      font-size: 0.875rem;
+      color: #1e293b;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    input[type="text"]:focus,
+    input[type="email"]:focus,
+    input[type="tel"]:focus,
+    input[type="number"]:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out;
+    }
   </style>
 </head>
 
@@ -102,14 +137,47 @@
       const funcao = vagaStr.substring(0, idx).trim();
       const contrato = vagaStr.substring(idx + 3).trim();
       
-      // Preserva números e siglas como VT, capitaliza o restante
+      // Preserva números e siglas como VT/CTCE, capitaliza o restante
       const formattedContrato = contrato.split('-').map(part => {
         const p = part.trim();
         if (/^\d+$/.test(p)) return p;
-        if (p.toUpperCase() === 'VT') return 'VT';
-        return p.toLowerCase().replace(/(?:^|\s)\S/g, a => a.toUpperCase());
+        if (/^vt\)?$/i.test(p)) return p.toUpperCase();
+        if (p.toUpperCase().includes('CTCE')) return p.replace(/ctce/i, 'CTCE');
+        return p.toLowerCase().replace(/(^|[\s(/])(\w)/g, (m, p1, p2) => p1 + p2.toUpperCase());
       }).join(' - ');
       return `${funcao} - ${formattedContrato}`;
+    }
+
+    function isValidCPF(cpfStr) {
+      const digits = String(cpfStr || '').replace(/\D/g, '');
+      if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+      let sum = 0;
+      for (let i = 0; i < 9; i++) sum += parseInt(digits[i], 10) * (10 - i);
+      let rev = 11 - (sum % 11);
+      if (rev >= 10) rev = 0;
+      if (rev !== parseInt(digits[9], 10)) return false;
+      sum = 0;
+      for (let i = 0; i < 10; i++) sum += parseInt(digits[i], 10) * (11 - i);
+      rev = 11 - (sum % 11);
+      if (rev >= 10) rev = 0;
+      return rev === parseInt(digits[10], 10);
+    }
+
+    function getCityFromVaga(vagaStr) {
+      const v = String(vagaStr || '').toLowerCase();
+      if (v.includes('indaiatuba') || v.includes('618')) return 'Indaiatuba';
+      if (v.includes('sorocaba')) return 'Sorocaba';
+      if (v.includes('vinhedo')) return 'Vinhedo';
+      if (v.includes('cajamar')) return 'Cajamar';
+      if (v.includes('guarulhos')) return 'Guarulhos';
+      if (v.includes('campinas')) return 'Campinas';
+      if (v.includes('são paulo') || v.includes('sao paulo')) return 'São Paulo';
+      if (v.includes('rio de janeiro')) return 'Rio de Janeiro';
+      if (v.includes('belo horizonte')) return 'Belo Horizonte';
+      if (v.includes('curitiba')) return 'Curitiba';
+      if (v.includes('recife')) return 'Recife';
+      if (v.includes('fortaleza')) return 'Fortaleza';
+      return 'Salvador';
     }
 
     // Embed base64 logo string
@@ -227,15 +295,23 @@
       const [token, setToken] = useState(null);
       const [vaga, setVaga] = useState('');
       const vagaLower = (vaga || '').toLowerCase();
-      const hasHealthPlan = !token || vagaLower.includes('1268') || vagaLower.includes('158') || vagaLower.includes('salvador') || vagaLower.includes('teca');
+      const hasHealthPlan = (!token && !vaga) || vagaLower.includes('1268') || vagaLower.includes('158') || vagaLower.includes('salvador') || vagaLower.includes('teca');
       const isSorocabaVinhedo = vagaLower.includes('sorocaba') || vagaLower.includes('vinhedo');
-      // Contratos com Transporte Fretado (ex: 618 - INDAIATUBA (CTCE), Petrobras, Petrobras - Fretado)
-      const isFretado = ((vagaLower.includes('618') || vagaLower.includes('indaiatuba')) && !vagaLower.includes('unidades') && !isSorocabaVinhedo) || vagaLower.includes('ctce') || vagaLower.includes('fretado') || (vagaLower.includes('petrobras') && !vagaLower.includes('vt'));
+      const isExplicitVT = /\bvt\b/i.test(vagaLower);
+      // Contratos com Transporte Fretado (ex: 618 - INDAIATUBA (CTCE), Petrobras, Petrobras - Fretado; exceto quando contém VT explícito como 618 - INDAIATUBA (CTCE - VT))
+      const isFretado = !isExplicitVT && (
+        ((vagaLower.includes('618') || vagaLower.includes('indaiatuba')) && !vagaLower.includes('unidades') && !isSorocabaVinhedo) ||
+        vagaLower.includes('ctce') ||
+        vagaLower.includes('fretado') ||
+        vagaLower.includes('petrobras')
+      );
       const isIndaiatuba = isFretado; // Mantém compatibilidade
       const hasVT = true;
       const [isValidatingToken, setIsValidatingToken] = useState(true);
       const [tokenError, setTokenError] = useState(null);
       const [isFormSubmitted, setIsFormSubmitted] = useState(false);
+      const [lastPdfDownload, setLastPdfDownload] = useState(null);
+      const [draftSavedAt, setDraftSavedAt] = useState('');
       const [vtModal, setVtModal] = useState({ isOpen: false, option: '' });
 
       useEffect(() => {
@@ -270,11 +346,12 @@
           try {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 30000);
-            const res = await fetch(`${APPS_SCRIPT_URL}?action=validateToken&token=${tokenParam}`, {
+            const res = await fetch(`${APPS_SCRIPT_URL}?action=validateToken&token=${encodeURIComponent(tokenParam)}`, {
               credentials: 'omit',
               signal: controller.signal
             });
             clearTimeout(timer);
+            if (!res.ok) throw new Error(`Erro HTTP ${res.status}`);
             const data = await res.json();
             if (data.valid) {
               setVaga(data.vaga || '');
@@ -301,41 +378,80 @@
         doValidateToken();
       }, []);
 
+      // Restaura rascunho salvo no dispositivo (caso o candidato feche a aba no celular)
+      useEffect(() => {
+        if (isValidatingToken || tokenError || isFormSubmitted) return;
+        const draftKey = `premier_ficha_draft_${token || 'public'}`;
+        try {
+          const raw = localStorage.getItem(draftKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.formData) {
+              setFormData(prev => ({
+                ...prev,
+                ...parsed.formData,
+                // Preserva o nome vindo do token se o rascunho estiver vazio
+                nomeCompleto: parsed.formData.nomeCompleto || prev.nomeCompleto
+              }));
+              if (parsed.savedAt) setDraftSavedAt(parsed.savedAt);
+            }
+          }
+        } catch(e) {}
+      }, [isValidatingToken, token]);
+
+      // Salva rascunho automaticamente com debounce de 600ms
+      useEffect(() => {
+        if (isValidatingToken || tokenError || isFormSubmitted) return;
+        const draftKey = `premier_ficha_draft_${token || 'public'}`;
+        const timer = setTimeout(() => {
+          try {
+            const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            localStorage.setItem(draftKey, JSON.stringify({ formData, savedAt: hora }));
+            setDraftSavedAt(hora);
+          } catch(e) {}
+        }, 600);
+        return () => clearTimeout(timer);
+      }, [formData, token, isValidatingToken, tokenError, isFormSubmitted]);
+
       useEffect(() => {
         const cleanCep = (formData.cep || '').replace(/\D/g, '');
-        if (cleanCep.length === 8) {
-          fetch(`https://viacep.com.br/ws/${cleanCep}/json/`)
-            .then(res => res.json())
-            .then(data => {
-              if (!data.erro) {
-                setFormData(prev => {
-                  let newEndereco = prev.endereco;
-                  if (data.logradouro) {
-                    newEndereco = data.logradouro.toUpperCase();
-                  }
-                  
-                  let newBairroCidade = prev.bairroCidade;
-                  const parts = [];
-                  if (data.bairro) parts.push(data.bairro);
-                  if (data.localidade) {
-                    let cityState = data.localidade;
-                    if (data.uf) cityState += ` - ${data.uf}`;
-                    parts.push(cityState);
-                  }
-                  if (parts.length > 0) {
-                    newBairroCidade = parts.join(' / ').toUpperCase();
-                  }
-                  
-                  return {
-                    ...prev,
-                    endereco: newEndereco,
-                    bairroCidade: newBairroCidade
-                  };
-                });
-              }
-            })
-            .catch(err => console.error("Erro ao buscar CEP:", err));
-        }
+        if (cleanCep.length !== 8) return;
+        const controller = new AbortController();
+        fetch(`https://viacep.com.br/ws/${cleanCep}/json/`, { signal: controller.signal })
+          .then(res => res.json())
+          .then(data => {
+            if (!data.erro) {
+              setFormData(prev => {
+                let newEndereco = prev.endereco;
+                // Só preenche logradouro se endereço estiver vazio ou sem número já digitado
+                if (data.logradouro && (!prev.endereco.trim() || !/\d/.test(prev.endereco))) {
+                  newEndereco = data.logradouro.toUpperCase();
+                }
+
+                let newBairroCidade = prev.bairroCidade;
+                const parts = [];
+                if (data.bairro) parts.push(data.bairro);
+                if (data.localidade) {
+                  let cityState = data.localidade;
+                  if (data.uf) cityState += ` - ${data.uf}`;
+                  parts.push(cityState);
+                }
+                if (parts.length > 0) {
+                  newBairroCidade = parts.join(' / ').toUpperCase();
+                }
+
+                return {
+                  ...prev,
+                  endereco: newEndereco,
+                  bairroCidade: newBairroCidade
+                };
+              });
+            }
+          })
+          .catch(err => {
+            if (err.name !== 'AbortError') console.error("Erro ao buscar CEP:", err);
+          });
+        return () => controller.abort();
       }, [formData.cep]);
 
       const startDrawing = (e) => {
@@ -345,7 +461,7 @@
         ctx.lineWidth = 2.5;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.strokeStyle = '#211551';
+        ctx.strokeStyle = '#0a1936';
 
         const rect = canvas.getBoundingClientRect();
         const clientX = e.clientX || (e.touches && e.touches[0].clientX);
@@ -435,7 +551,8 @@
             'dependente1Nome',
             'dependente2Nome',
             'camisaTamanho',
-            'calcaTamanho'
+            'calcaTamanho',
+            'recursoAcessibilidadeDescricao'
           ];
           if (uppercaseFields.includes(field)) {
             formattedValue = formattedValue.toUpperCase();
@@ -458,15 +575,18 @@
       const validateForm = () => {
         const newErrors = {};
         if (!formData.nomeCompleto.trim()) newErrors.nomeCompleto = "Nome completo é obrigatório.";
-        if (!formData.cpf.trim() || formData.cpf.length < 14) newErrors.cpf = "CPF válido é obrigatório.";
+        if (!isValidCPF(formData.cpf)) newErrors.cpf = "Informe um CPF válido (verifique os 11 dígitos).";
         if (!formData.rg.trim()) newErrors.rg = "RG é obrigatório.";
         if (!formData.endereco.trim()) newErrors.endereco = "Endereço residencial é obrigatório.";
-        if (!formData.whatsapp.trim()) newErrors.whatsapp = "WhatsApp é obrigatório.";
-        if (!formData.email.trim() || !formData.email.includes('@')) {
+        const wppDigits = (formData.whatsapp || '').replace(/\D/g, '');
+        if (wppDigits.length < 10) newErrors.whatsapp = "WhatsApp válido com DDD é obrigatório.";
+        if (!formData.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
           newErrors.email = "E-mail válido é obrigatório.";
         }
         if (!formData.grauInstrucao) newErrors.grauInstrucao = "Grau de instrução é obrigatório.";
         if (!formData.racaCor) newErrors.racaCor = "A declaração de Raça / Cor é obrigatória.";
+        if (!formData.pcdDeclaracao) newErrors.pcdDeclaracao = "A declaração sobre Pessoa com Deficiência (PcD) é obrigatória.";
+        if (!formData.optanteVT) newErrors.optanteVT = "Informe se você opta ou não pelo Vale-Transporte / Fretado.";
         if (!formData.botaNumero.trim()) newErrors.botaNumero = "Tamanho da bota é obrigatório.";
         if (!formData.camisaTamanho.trim()) newErrors.camisaTamanho = "Tamanho da camisa é obrigatório.";
         if (!formData.calcaTamanho.trim()) newErrors.calcaTamanho = "Tamanho da calça é obrigatório.";
@@ -497,7 +617,7 @@
               if (!dep.nome || !dep.nome.trim()) {
                 newErrors[`depIR_${idx}_nome`] = `Nome do Dependente ${idx + 1} para IR é obrigatório.`;
               }
-              if (!dep.cpf || dep.cpf.length < 14) {
+              if (!isValidCPF(dep.cpf)) {
                 newErrors[`depIR_${idx}_cpf`] = `CPF válido do Dependente ${idx + 1} para IR é obrigatório.`;
               }
               if (!dep.parentesco) {
@@ -513,10 +633,10 @@
           if (!formData.dependente1Nome.trim() && !formData.dependente2Nome.trim()) {
             newErrors.dependente1Nome = "Informe pelo menos um dependente se escolheu a opção de inclusão.";
           }
-          if (formData.dependente1Nome.trim() && (!formData.dependente1Cpf.trim() || formData.dependente1Cpf.length < 14)) {
+          if (formData.dependente1Nome.trim() && !isValidCPF(formData.dependente1Cpf)) {
             newErrors.dependente1Cpf = "CPF válido para o Dependente 01 é obrigatório.";
           }
-          if (formData.dependente2Nome.trim() && (!formData.dependente2Cpf.trim() || formData.dependente2Cpf.length < 14)) {
+          if (formData.dependente2Nome.trim() && !isValidCPF(formData.dependente2Cpf)) {
             newErrors.dependente2Cpf = "CPF válido para o Dependente 02 é obrigatório.";
           }
         }
@@ -542,7 +662,8 @@
           second: '2-digit',
           hour12: false
         });
-        return `Salvador, ${day} de ${month} de ${year} — ${horaStr} (horário de Brasília)`;
+        const cidade = getCityFromVaga(vaga);
+        return `${cidade}, ${day} de ${month} de ${year} — ${horaStr} (horário de Brasília)`;
       };
 
       // Helper: fetch com timeout para evitar travar indefinidamente
@@ -596,11 +717,11 @@
             }
             doc.setFont("helvetica", "bold");
             doc.setFontSize(9.5);
-            doc.setTextColor(33, 21, 81); // #0B2C4A
+            doc.setTextColor(10, 25, 54);
             doc.text(upperTitle, marginX, y);
 
-            // Underline in orange
-            doc.setDrawColor(212, 175, 55); // #D4AF37 (Gold)
+            // Underline in cobalt blue
+            doc.setDrawColor(37, 99, 235);
             doc.setLineWidth(0.6);
             doc.line(marginX, y + 1.2, marginX + 35, y + 1.2);
 
@@ -611,13 +732,16 @@
           const drawField = (label, value, x, width) => {
             doc.setFont("helvetica", "bold");
             doc.setFontSize(7.0);
-            doc.setTextColor(33, 21, 81); // Pantone 274C
+            doc.setTextColor(10, 25, 54);
             doc.text(label, x, y);
 
             doc.setFont("helvetica", "normal");
             doc.setFontSize(8.0);
             doc.setTextColor(31, 41, 55); // #1f2937
-            doc.text(String(value || ''), x, y + 4.2);
+            const rawVal = String(value || '');
+            const fittedLines = doc.splitTextToSize(rawVal, Math.max(10, width - 1));
+            const displayLine = fittedLines.length > 1 ? fittedLines[0].slice(0, -1) + '…' : (fittedLines[0] || '');
+            doc.text(displayLine, x, y + 4.2);
 
             doc.setDrawColor(220, 225, 230); // very light gray
             doc.setLineWidth(0.2);
@@ -637,12 +761,12 @@
           // Company info text on the right of the logo
           doc.setFont("helvetica", "bold");
           doc.setFontSize(14);
-          doc.setTextColor(33, 21, 81); // #211551 (Pantone 274C)
+          doc.setTextColor(10, 25, 54);
           doc.text("FICHA DE CADASTRO DE ADMISSÃO", marginX + printableWidth / 2, y + 5, { align: "center" });
 
           doc.setFont("helvetica", "bold");
           doc.setFontSize(10);
-          doc.setTextColor(212, 175, 55); // #D4AF37 (Gold)
+          doc.setTextColor(37, 99, 235);
           doc.text("Premier Logistics Gestão Empresarial Ltda", marginX + printableWidth / 2, y + 10.5, { align: "center" });
 
           y += 25.0; // move down after header block to prevent overlap with logo
@@ -908,6 +1032,10 @@
           y += splitWpp.length * 3.2 + 10.0;
 
           // 9. SIGNATURES AND DATING
+          if (y > 245) {
+            doc.addPage();
+            y = 20;
+          }
           const formattedDate = getFormattedDateInPortuguese();
 
           doc.setFont("helvetica", "normal");
@@ -939,7 +1067,7 @@
                   textWidth = sigCtx.measureText(formData.assinaturaDigitada).width;
                 }
 
-                sigCtx.fillStyle = "#211551"; // premier blue
+                sigCtx.fillStyle = "#0a1936";
                 sigCtx.textAlign = "center";
                 sigCtx.textBaseline = "middle";
                 sigCtx.fillText(formData.assinaturaDigitada, sigCanvas.width / 2, sigCanvas.height / 2);
@@ -980,9 +1108,14 @@
           doc.setTextColor(33, 21, 81);
           doc.text("ASSINATURA DO FUNCIONÁRIO", marginX + printableWidth / 2, y + 4.5, { align: "center" });
 
-          // Salvar o PDF localmente (download)
+          // Salvar o PDF localmente (download) e guardar blob para botão de re-download
           const cleanName = formData.nomeCompleto.trim().replace(/\s+/g, '_').slice(0, 30);
           const fileName = `Ficha_Cadastro_${cleanName}.pdf`;
+          try {
+            const pdfBlob = doc.output('blob');
+            const blobUrl = URL.createObjectURL(pdfBlob);
+            setLastPdfDownload({ url: blobUrl, fileName });
+          } catch(e) {}
           doc.save(fileName);
 
           // Obter assinatura desenhada em base64 se houver
@@ -1024,6 +1157,7 @@
                     // ✅ pdfBase64 AUSENTE — envio leve e rápido
                   })
                 }, 45000);
+                if (!submitResponse.ok) throw new Error(`Erro HTTP ${submitResponse.status}`);
                 const submitResult = await submitResponse.json();
                 console.log('[ETAPA 2] Resposta do servidor:', submitResult);
 
@@ -1033,7 +1167,7 @@
                   break;
                 } else if (submitResult.error) {
                   lastServerError = submitResult.error;
-                  if (lastServerError.includes('já preenchido')) {
+                  if (lastServerError.includes('já preenchido') || lastServerError.includes('já foi preenchido')) {
                     // Formulário já foi enviado anteriormente — tratar como sucesso
                     serverSuccess = true;
                     console.log('ℹ️ [ETAPA 2] Formulário já registrado anteriormente.');
@@ -1077,32 +1211,39 @@
             }
 
             // ================================================================
-            // ETAPA 3 — UPLOAD DO PDF AO GOOGLE DRIVE
-            // Envia o PDF assinado ao Google Drive com timeout seguro.
-            // O usuário aguarda brevemente com status visível para garantir
-            // que o upload seja concluído antes de fechar a aba.
+            // ETAPA 3 — UPLOAD DO PDF AO GOOGLE DRIVE (com retry)
+            // Envia o PDF assinado ao Google Drive com até 2 tentativas.
             // ================================================================
             setSubmitProgress('Salvando cópia oficial do documento no servidor...');
-            try {
-              const pdfResponse = await fetchComTimeout(APPS_SCRIPT_URL, {
-                method: 'POST',
-                body: JSON.stringify({
-                  action: 'uploadPDF',
-                  token: token,
-                  pdfBase64: pdfBase64
-                })
-              }, 25000);
-              const pdfResult = await pdfResponse.json();
-              if (pdfResult.success && pdfResult.pdfUrl) {
-                console.log('✅ [ETAPA 3] PDF salvo no Drive com sucesso:', pdfResult.pdfUrl);
-              } else {
-                console.warn('[ETAPA 3] Retorno do upload sem pdfUrl:', pdfResult);
+            const MAX_RETRIES_PDF = 2;
+            for (let pdfAttempt = 1; pdfAttempt <= MAX_RETRIES_PDF; pdfAttempt++) {
+              try {
+                if (pdfAttempt > 1) setSubmitProgress(`Reenviando PDF ao servidor... (tentativa ${pdfAttempt}/${MAX_RETRIES_PDF})`);
+                const pdfResponse = await fetchComTimeout(APPS_SCRIPT_URL, {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    action: 'uploadPDF',
+                    token: token,
+                    pdfBase64: pdfBase64
+                  })
+                }, 35000);
+                if (!pdfResponse.ok) throw new Error(`Erro HTTP ${pdfResponse.status}`);
+                const pdfResult = await pdfResponse.json();
+                if (pdfResult.success && pdfResult.pdfUrl) {
+                  console.log('✅ [ETAPA 3] PDF salvo no Drive com sucesso:', pdfResult.pdfUrl);
+                  break;
+                } else {
+                  console.warn(`[ETAPA 3] Tentativa ${pdfAttempt} sem pdfUrl:`, pdfResult);
+                  if (pdfAttempt < MAX_RETRIES_PDF) await new Promise(r => setTimeout(r, 2000));
+                }
+              } catch (pdfErr) {
+                console.warn(`[ETAPA 3] Tentativa ${pdfAttempt} falhou (dados já gravados):`, pdfErr.message);
+                if (pdfAttempt < MAX_RETRIES_PDF) await new Promise(r => setTimeout(r, 2000));
               }
-            } catch (pdfErr) {
-              console.warn('[ETAPA 3] Upload do PDF não finalizou a tempo (dados já gravados):', pdfErr.message);
             }
 
-            // ── SUCESSO: exibir tela de conclusão com segurança ──
+            // ── SUCESSO: limpa rascunho local e exibe tela de conclusão ──
+            try { localStorage.removeItem(`premier_ficha_draft_${token || 'public'}`); } catch(e) {}
             setIsFormSubmitted(true);
           }
 
@@ -1163,9 +1304,18 @@
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-slate-400 font-sans">
-                  Se você acredita que isso é um erro, por favor solicite um novo link ao RH da Premier Logistics.
-                </p>
+                <div className="space-y-4 font-sans">
+                  <p className="text-xs text-slate-400">
+                    Se você acredita que isso é um erro, por favor tente recarregar ou solicite um novo link ao RH da Premier Logistics.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-premier-blue hover:bg-premier-blue-dark text-white text-xs font-bold rounded-xl transition-colors"
+                  >
+                    🔄 Tentar Novamente
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -1189,11 +1339,20 @@
                   Obrigado por enviar suas informações. Os dados foram salvos no sistema interno e o Recursos Humanos já foi notificado.
                 </p>
               </div>
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-left space-y-2 font-sans">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-left space-y-3 font-sans">
                 <h4 className="text-xs font-bold text-premier-blue uppercase tracking-wider">Download do PDF</h4>
                 <p className="text-xs text-slate-500 leading-normal">
                   O download do PDF da sua Ficha de Admissão preenchida foi iniciado automaticamente. Caso não tenha começado, utilize o botão abaixo para baixar uma cópia.
                 </p>
+                {lastPdfDownload && lastPdfDownload.url && (
+                  <a
+                    href={lastPdfDownload.url}
+                    download={lastPdfDownload.fileName}
+                    className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-premier-blue hover:bg-premier-blue-dark text-white text-xs font-bold rounded-xl transition-colors"
+                  >
+                    📥 Baixar Cópia do PDF
+                  </a>
+                )}
               </div>
               <p className="text-xs text-slate-400 font-sans">
                 Você já pode fechar esta aba.
@@ -1203,35 +1362,84 @@
         );
       }
 
+      // Cálculo de progresso de preenchimento em tempo real
+      const progressChecks = [
+        !!formData.nomeCompleto.trim(),
+        isValidCPF(formData.cpf),
+        !!formData.rg.trim(),
+        !!formData.racaCor,
+        !!formData.pcdDeclaracao,
+        !!formData.endereco.trim(),
+        (formData.whatsapp || '').replace(/\D/g, '').length >= 10,
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((formData.email || '').trim()),
+        !!formData.grauInstrucao,
+        !!formData.botaNumero.trim() && !!formData.camisaTamanho.trim() && !!formData.calcaTamanho.trim(),
+        !!formData.optanteVT,
+        !!formData.comunicadoWhatsappAceite && !!formData.declaracaoAceite && (formData.tipoAssinatura === 'texto' ? !!formData.assinaturaDigitada.trim() : hasSigned)
+      ];
+      const progressPct = Math.round((progressChecks.filter(Boolean).length / progressChecks.length) * 100);
+
       return (
-        <div className="container mx-auto px-4 mt-8 max-w-5xl">
+        <div className="container mx-auto px-4 mt-6 md:mt-8 max-w-5xl">
 
-          {/* Main header block */}
-          <div className="bg-gradient-to-br from-premier-blue-dark to-premier-blue rounded-3xl p-6 md:p-8 shadow-xl shadow-premier-blue/20 text-white mb-8 border-b-4 border-premier-gold relative overflow-hidden">
-            <div className="absolute right-0 top-0 w-72 h-72 bg-premier-gold opacity-10 rounded-full blur-3xl transform translate-x-20 -translate-y-20"></div>
+          {/* Main header block — padrão sólido #081224 limpo e padronizado */}
+          <div className="bg-[#081224] rounded-3xl px-6 py-7 md:px-10 md:py-8 shadow-lg text-white mb-5 relative overflow-hidden">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-6 md:gap-8 relative z-10">
+              {/* Marca branca transparente integrada ao fundo */}
+              <div className="shrink-0 flex items-center justify-center">
+                <img
+                  src="Premier - Marca-04.png"
+                  onError={(e) => {
+                    if (LOGO_BASE64 && e.currentTarget.src !== LOGO_BASE64) {
+                      e.currentTarget.src = LOGO_BASE64;
+                      e.currentTarget.className = "h-[84px] md:h-[96px] w-auto object-contain bg-white rounded-xl px-4 py-2 shadow-lg";
+                    }
+                  }}
+                  alt="Premier Logistics"
+                  className="h-[84px] md:h-[96px] w-auto object-contain"
+                />
+              </div>
 
-            <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative z-10">
-              <div className="flex flex-col md:flex-row items-center gap-6 w-full">
-                {LOGO_BASE64 && (
-                  <div className="bg-white px-6 py-3 shrink-0 rounded-2xl overflow-hidden shadow-xl h-[115px] md:h-[140px] flex items-center justify-center transform hover:scale-[1.03] transition-transform duration-300">
-                    <img src={LOGO_BASE64} alt="Premier Logistics Logo" className="h-full w-auto object-contain" />
-                  </div>
+              {/* Divisor vertical sutil (desktop) */}
+              <div className="hidden md:block w-px h-16 bg-white/15 shrink-0"></div>
+
+              {/* Conteúdo principal do cabeçalho */}
+              <div className="text-center md:text-left flex-1 min-w-0">
+                <h1 className="text-2xl md:text-[28px] font-sans font-extrabold tracking-tight leading-tight text-white">
+                  Ficha de Cadastro de Admissão
+                </h1>
+                <p className="text-slate-300/85 text-xs md:text-[13px] mt-1.5 font-inter">
+                  Preencha seus dados com atenção para agilizar seu processo admissional.
+                </p>
+                {vaga && (
+                  <p className="mt-2.5 text-[#93c5fd] text-xs md:text-[13px] font-semibold font-sans">
+                    Vaga: {formatVagaDisplay(vaga)}
+                  </p>
                 )}
-                <div className="text-center flex-1 md:pr-24">
-                  <span className="text-premier-gold uppercase font-bold text-xs tracking-widest block mb-1">
-                    Premier Logistics Gestão Empresarial Ltda
-                  </span>
-                  <h1 className="text-2xl md:text-3xl font-sans font-extrabold tracking-tight">
-                    Ficha de Cadastro de Admissão
-                  </h1>
-                  {vaga && (
-                    <span className="inline-block mt-2 px-4 py-1 bg-premier-gold/20 text-premier-gold border border-premier-gold/30 text-xs font-semibold rounded-full font-sans">
-                      Vaga: {formatVagaDisplay(vaga)}
-                    </span>
-                  )}
-                </div>
               </div>
             </div>
+          </div>
+
+          {/* Barra de Progresso Sticky — posicionada logo abaixo do cabeçalho */}
+          <div className="sticky top-2.5 z-30 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl px-4 py-2.5 mb-7 shadow-sm shadow-slate-200/60 flex items-center justify-between gap-4">
+            <div className="flex-1">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1">
+                <span>Progresso da Ficha</span>
+                <span className={progressPct === 100 ? 'text-emerald-600 font-bold' : 'text-premier-blue font-bold'}>{progressPct}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${progressPct === 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-premier-blue to-premier-gold'}`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+            {draftSavedAt && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px] font-medium text-slate-500 shrink-0" title="Seu preenchimento é salvo automaticamente neste dispositivo">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Rascunho {draftSavedAt}
+              </span>
+            )}
           </div>
 
           {/* Validation & Success Banners */}
@@ -1466,7 +1674,18 @@
                           name="pcdDeclaracao"
                           value={opt}
                           checked={formData.pcdDeclaracao === opt}
-                          onChange={(e) => handleInputChange('pcdDeclaracao', e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            handleInputChange('pcdDeclaracao', val);
+                            if (val !== 'Sim') {
+                              setFormData(prev => ({
+                                ...prev,
+                                pcdDeclaracao: val,
+                                necessitaRecursoAcessibilidade: '',
+                                recursoAcessibilidadeDescricao: ''
+                              }));
+                            }
+                          }}
                           className="sr-only"
                         />
                         <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${
@@ -1692,20 +1911,18 @@
                     <input
                       type="number"
                       min="1"
+                      max="20"
                       value={formData.quantosDependentesIR}
                       onChange={(e) => {
-                        const val = e.target.value;
-                        const num = parseInt(val) || 0;
-                        handleInputChange('quantosDependentesIR', val, formatNumeric);
+                        const raw = formatNumeric(e.target.value);
+                        const num = Math.min(20, Math.max(0, parseInt(raw, 10) || 0));
+                        const clampedVal = raw === '' ? '' : String(num);
+                        handleInputChange('quantosDependentesIR', clampedVal);
 
                         setFormData(prev => {
-                          const newDeps = [...(prev.dependentesIR || [])];
-                          if (newDeps.length < num) {
-                            while (newDeps.length < num) {
-                              newDeps.push({ nome: '', cpf: '', parentesco: '' });
-                            }
-                          } else if (newDeps.length > num) {
-                            newDeps.splice(num);
+                          const newDeps = (prev.dependentesIR || []).slice(0, num);
+                          while (newDeps.length < num) {
+                            newDeps.push({ nome: '', cpf: '', parentesco: '' });
                           }
                           return { ...prev, dependentesIR: newDeps };
                         });
@@ -1733,9 +1950,11 @@
                             type="text"
                             value={dep.nome || ''}
                             onChange={(e) => {
-                              const newDeps = [...formData.dependentesIR];
-                              newDeps[idx].nome = e.target.value.toUpperCase();
-                              setFormData(prev => ({ ...prev, dependentesIR: newDeps }));
+                              const upper = e.target.value.toUpperCase();
+                              setFormData(prev => ({
+                                ...prev,
+                                dependentesIR: (prev.dependentesIR || []).map((item, i) => i === idx ? { ...item, nome: upper } : item)
+                              }));
                               const errKey = `depIR_${idx}_nome`;
                               if (errors[errKey]) {
                                 setErrors(prev => {
@@ -1755,9 +1974,11 @@
                             type="text"
                             value={dep.cpf || ''}
                             onChange={(e) => {
-                              const newDeps = [...formData.dependentesIR];
-                              newDeps[idx].cpf = formatCPF(e.target.value);
-                              setFormData(prev => ({ ...prev, dependentesIR: newDeps }));
+                              const formatted = formatCPF(e.target.value);
+                              setFormData(prev => ({
+                                ...prev,
+                                dependentesIR: (prev.dependentesIR || []).map((item, i) => i === idx ? { ...item, cpf: formatted } : item)
+                              }));
                               const errKey = `depIR_${idx}_cpf`;
                               if (errors[errKey]) {
                                 setErrors(prev => {
@@ -1776,9 +1997,11 @@
                           <select
                             value={dep.parentesco || ''}
                             onChange={(e) => {
-                              const newDeps = [...formData.dependentesIR];
-                              newDeps[idx].parentesco = e.target.value;
-                              setFormData(prev => ({ ...prev, dependentesIR: newDeps }));
+                              const val = e.target.value;
+                              setFormData(prev => ({
+                                ...prev,
+                                dependentesIR: (prev.dependentesIR || []).map((item, i) => i === idx ? { ...item, parentesco: val } : item)
+                              }));
                               const errKey = `depIR_${idx}_parentesco`;
                               if (errors[errKey]) {
                                 setErrors(prev => {
@@ -2270,9 +2493,10 @@
                   <input
                     id="declaracaoAceite"
                     type="checkbox"
+                    disabled={!formData.comunicadoWhatsappAceite}
                     checked={formData.declaracaoAceite}
                     onChange={(e) => handleInputChange('declaracaoAceite', e.target.checked)}
-                    className="w-5 h-5 accent-premier-blue border-slate-300 rounded focus:ring-premier-blue mt-0.5 cursor-pointer"
+                    className="w-5 h-5 accent-premier-blue border-slate-300 rounded focus:ring-premier-blue mt-0.5 cursor-pointer disabled:cursor-not-allowed"
                   />
                   <label htmlFor="declaracaoAceite" className="text-xs font-semibold text-slate-600 leading-normal cursor-pointer select-none">
                     Confirmo a veracidade das informações e autorizo os descontos pertinentes, de acordo com os termos descritos acima. *
@@ -2289,6 +2513,7 @@
                     selected={formData.tipoAssinatura}
                     onChange={(val) => {
                       handleInputChange('tipoAssinatura', val);
+                      setHasSigned(false);
                       setErrors(prev => {
                         const next = { ...prev };
                         delete next.assinaturaDigitada;
@@ -2341,8 +2566,8 @@
                               fontStyle: "italic",
                               fontWeight: "bold",
                               fontSize: '2.25rem',
-                              color: '#211551',
-                              textShadow: '0 1px 1px rgba(33,21,81,0.05)'
+                              color: '#0a1936',
+                              textShadow: '0 1px 1px rgba(10,25,54,0.05)'
                             }}
                           >
                             {formData.assinaturaDigitada}
