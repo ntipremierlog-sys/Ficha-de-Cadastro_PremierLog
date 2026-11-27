@@ -3234,17 +3234,47 @@
       // Fix performance: carrega logos de arquivos individuais
       // em vez de fazer fetch do index.html inteiro (742 KB).
 
-      // Logo Premier (~65 KB PNG → data URI)
+      // Logo Premier (~65 KB PNG → converte logo branca transparente para logo escura #081224 sobre fundo branco para impressão P&B no PDF)
       try {
         const pngRes = await fetch('./Premier - Marca-04.png');
         const pngBlob = await pngRes.blob();
-        LOGO_PDF_BASE64 = await new Promise((resolve, reject) => {
+        const rawDataUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
           reader.onerror = reject;
           reader.readAsDataURL(pngBlob);
         });
-        console.log('[Logos] Premier logo carregado do PNG.');
+        LOGO_PDF_BASE64 = await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const w = img.naturalWidth || 800;
+              const h = img.naturalHeight || 576;
+              const tintCanvas = document.createElement('canvas');
+              tintCanvas.width = w;
+              tintCanvas.height = h;
+              const tCtx = tintCanvas.getContext('2d');
+              tCtx.drawImage(img, 0, 0, w, h);
+              tCtx.globalCompositeOperation = 'source-in';
+              tCtx.fillStyle = '#081224';
+              tCtx.fillRect(0, 0, w, h);
+
+              const outCanvas = document.createElement('canvas');
+              outCanvas.width = w;
+              outCanvas.height = h;
+              const oCtx = outCanvas.getContext('2d');
+              oCtx.fillStyle = '#ffffff';
+              oCtx.fillRect(0, 0, w, h);
+              oCtx.drawImage(tintCanvas, 0, 0, w, h);
+              resolve(outCanvas.toDataURL('image/jpeg', 0.95));
+            } catch (e) {
+              resolve(rawDataUrl);
+            }
+          };
+          img.onerror = () => resolve(rawDataUrl);
+          img.src = rawDataUrl;
+        });
+        console.log('[Logos] Premier logo escuro para PDF carregado do PNG.');
       } catch (err) {
         console.warn('[Logos] Falha ao carregar Premier logo:', err);
       }
@@ -4926,10 +4956,18 @@
           doc.line(x, y + 5.5, x + width, y + 5.5);
         };
 
-        // 1. Cabeçalho Padrão da Ficha (Bloco Azul Midnight #081224 + Logo Branca + Divisor + Título + Vaga)
+        const cleanCandidateContract = (cStr) => String(cStr || '')
+          .replace(/\s*\(CTCE(?:\s*-\s*VT)?\)/gi, '')
+          .replace(/\s*-\s*(?:VT|Fretado)\b/gi, '')
+          .trim();
+        const contratoPdf = cleanCandidateContract(contrato) || 'Geral';
+
+        // 1. Cabeçalho Padrão da Ficha Otimizado para Impressão P&B (Fundo Branco + Borda Escura + Logo Escura + Divisor + Título + Vaga)
         const headerH = 24.0;
-        doc.setFillColor(8, 18, 36);
-        doc.roundedRect(marginX, y, printableWidth, headerH, 3.5, 3.5, 'F');
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(marginX, y, printableWidth, headerH, 3.0, 3.0, 'FD');
 
         if (LOGO_PDF_BASE64) {
           try {
@@ -4941,25 +4979,25 @@
         }
 
         // Divisor vertical sutil
-        doc.setDrawColor(45, 65, 95);
+        doc.setDrawColor(203, 213, 225);
         doc.setLineWidth(0.3);
-        doc.line(marginX + 37, y + 4.5, marginX + 37, y + headerH - 4.5);
+        doc.line(marginX + 37, y + 4.0, marginX + 37, y + headerH - 4.0);
 
         const headerTextX = marginX + 43;
         doc.setFont("helvetica", "bold");
         doc.setFontSize(13.5);
-        doc.setTextColor(255, 255, 255);
+        doc.setTextColor(8, 18, 36);
         doc.text("Ficha de Cadastro de Admissão", headerTextX, y + 8.8);
 
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.0);
-        doc.setTextColor(203, 213, 225);
+        doc.setTextColor(71, 85, 105);
         doc.text("Preencha seus dados com atenção para agilizar seu processo admissional.", headerTextX, y + 13.8);
 
-        const vagaHeaderDisplay = formatVagaDisplay(vaga) || (funcao && contrato ? `${funcao} - ${contrato}` : (funcao || 'Não informada'));
+        const vagaHeaderDisplay = (funcao && contratoPdf && contratoPdf !== 'Geral') ? `${funcao} - ${contratoPdf}` : (cleanCandidateContract(formatVagaDisplay(vaga)) || funcao || 'Não informada');
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8.2);
-        doc.setTextColor(147, 197, 253);
+        doc.setTextColor(8, 18, 36);
         doc.text(`Vaga: ${vagaHeaderDisplay}`, headerTextX, y + 19.0);
 
         y += headerH + 6.5;
@@ -4968,7 +5006,7 @@
         drawSectionHeader("Dados Pessoais");
 
         drawField("CARGO / FUNÇÃO PRETENDIDA", funcao || 'Não informado', marginX, 100);
-        drawField("UNIDADE / CONTRATO", contrato || 'Geral', marginX + 104, 82);
+        drawField("UNIDADE / CONTRATO", contratoPdf, marginX + 104, 82);
         y += 9.5;
 
         drawField("NOME COMPLETO", formData.nomeCompleto, marginX, 120);
@@ -5115,7 +5153,7 @@
           const tableStartY = y;
           const colW = 18.6;
 
-          doc.setFillColor(8, 18, 36);
+          doc.setFillColor(226, 232, 240);
           doc.rect(marginX, tableStartY, printableWidth, 5.0, "F");
 
           const ageHeaders = ["0 a 18", "19 a 23", "24 a 28", "29 a 33", "34 a 38", "39 a 43", "44 a 48", "49 a 53", "54 a 58", "59+"];
@@ -5123,7 +5161,7 @@
 
           doc.setFont("helvetica", "bold");
           doc.setFontSize(6.2);
-          doc.setTextColor(255, 255, 255);
+          doc.setTextColor(8, 18, 36);
           for (let i = 0; i < 10; i++) {
             doc.text(ageHeaders[i], marginX + i * colW + colW / 2, tableStartY + 3.5, { align: "center" });
           }
