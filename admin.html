@@ -3234,20 +3234,20 @@
       // Fix performance: carrega logos de arquivos individuais
       // em vez de fazer fetch do index.html inteiro (742 KB).
 
-      // Logo Premier específica para o PDF (fundo branco)
+      // Logo Premier (~65 KB PNG branca transparente para o cabeçalho azul moderno do PDF)
       try {
-        const jpgRes = await fetch('./Premier - Marca-PDF.jpg');
-        if (!jpgRes.ok) throw new Error('HTTP ' + jpgRes.status);
-        const jpgBlob = await jpgRes.blob();
+        const pngRes = await fetch('./Premier - Marca-04.png');
+        if (!pngRes.ok) throw new Error('HTTP ' + pngRes.status);
+        const pngBlob = await pngRes.blob();
         LOGO_PDF_BASE64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
           reader.onerror = reject;
-          reader.readAsDataURL(jpgBlob);
+          reader.readAsDataURL(pngBlob);
         });
-        console.log('[Logos] Premier logo para PDF carregada de Premier - Marca-PDF.jpg.');
+        console.log('[Logos] Premier logo para PDF carregada de Premier - Marca-04.png.');
       } catch (err) {
-        console.warn('[Logos] Falha ao carregar Premier - Marca-PDF.jpg:', err);
+        console.warn('[Logos] Falha ao carregar Premier - Marca-04.png:', err);
       }
 
       // Logo Bradesco (~227 KB arquivo dedicado base64)
@@ -4878,7 +4878,7 @@
           sectionCounter++;
           const numStr = String(sectionCounter).padStart(2, '0');
           const upperTitle = title.toUpperCase();
-          if (y > 240 || (upperTitle === "DECLARAÇÃO FINAL" && y > 210) || (upperTitle === "PLANO DE SAÚDE" && y > 185)) {
+          if (y > 238 || (upperTitle === "DECLARAÇÃO FINAL" && y > 205) || (upperTitle === "PLANO DE SAÚDE" && y > 180)) {
             doc.addPage();
             y = 15;
           }
@@ -4887,13 +4887,13 @@
           doc.roundedRect(marginX, y - 3.8, 6.2, 5.0, 1.2, 1.2, 'F');
           doc.setFont("helvetica", "bold");
           doc.setFontSize(7.5);
-          doc.setTextColor(8, 18, 36);
+          doc.setTextColor(15, 35, 72);
           doc.text(numStr, marginX + 3.1, y - 0.3, { align: "center" });
 
-          // Título da seção em Azul Midnight (#081224)
+          // Título da seção em Azul Moderno (#0f2348)
           doc.setFont("helvetica", "bold");
           doc.setFontSize(9.5);
-          doc.setTextColor(8, 18, 36);
+          doc.setTextColor(15, 35, 72);
           doc.text(title, marginX + 8.2, y - 0.2);
 
           // Linha divisória inferior completa com destaque azul cobalto à esquerda
@@ -4904,27 +4904,29 @@
           doc.setLineWidth(0.6);
           doc.line(marginX, y + 2.2, marginX + 32, y + 2.2);
 
-          y += 6.5;
+          y += 7.5;
         };
 
         const drawField = (label, value, x, width) => {
           doc.setFont("helvetica", "bold");
-          doc.setFontSize(6.8);
-          doc.setTextColor(100, 116, 139);
+          doc.setFontSize(6.6);
+          doc.setTextColor(71, 85, 105);
           doc.text(String(label || '').toUpperCase(), x, y);
+
+          // Caixa de campo moderna com cantos arredondados e respiro interno
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.25);
+          doc.roundedRect(x, y + 1.3, width, 5.8, 1.2, 1.2, 'FD');
 
           doc.setFont("helvetica", "normal");
           doc.setFontSize(8.0);
           doc.setTextColor(15, 23, 42);
 
           const valText = String(value !== undefined && value !== null && value !== '' ? value : '—');
-          const fittedLines = doc.splitTextToSize(valText, Math.max(10, width - 1));
+          const fittedLines = doc.splitTextToSize(valText, Math.max(8, width - 4.4));
           const displayLine = fittedLines.length > 1 ? fittedLines[0].slice(0, -1) + '…' : (fittedLines[0] || '—');
-          doc.text(displayLine, x, y + 4.2);
-
-          doc.setDrawColor(203, 213, 225);
-          doc.setLineWidth(0.25);
-          doc.line(x, y + 5.5, x + width, y + 5.5);
+          doc.text(displayLine, x + 2.2, y + 5.2);
         };
 
         const cleanCandidateContract = (cStr) => String(cStr || '')
@@ -4933,104 +4935,98 @@
           .trim();
         const contratoPdf = cleanCandidateContract(contrato) || 'Geral';
 
-        // 1. Cabeçalho Padrão da Ficha Otimizado para Impressão P&B (Fundo Branco + Borda Escura + Logo Escura + Divisor + Título + Vaga)
+        // 1. Cabeçalho Azul Moderno (#0f2348) com textos 100% brancos de alto contraste para nitidez na impressão P&B
         const headerH = 24.0;
-        doc.setFillColor(255, 255, 255);
-        doc.setDrawColor(15, 23, 42);
-        doc.setLineWidth(0.35);
-        doc.roundedRect(marginX, y, printableWidth, headerH, 3.0, 3.0, 'FD');
+        doc.setFillColor(15, 35, 72);
+        doc.roundedRect(marginX, y, printableWidth, headerH, 3.2, 3.2, 'F');
 
         if (LOGO_PDF_BASE64) {
           try {
             const logoFormat = LOGO_PDF_BASE64.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
-            doc.addImage(LOGO_PDF_BASE64, logoFormat, marginX + 5.5, y + 2.5, 26, 19);
-            // Mascara eventual filete de 1px nas bordas externas do JPG para integrar 100% ao fundo branco
-            doc.setDrawColor(255, 255, 255);
-            doc.setLineWidth(0.6);
-            doc.rect(marginX + 5.5, y + 2.5, 26, 19, 'S');
+            doc.addImage(LOGO_PDF_BASE64, logoFormat, marginX + 6, y + 3, 25, 18);
           } catch (err) {
             console.error("Error drawing logo in PDF:", err);
           }
         }
 
-        // Divisor vertical sutil
-        doc.setDrawColor(203, 213, 225);
+        // Divisor vertical nítido
+        doc.setDrawColor(100, 130, 175);
         doc.setLineWidth(0.3);
-        doc.line(marginX + 37, y + 4.0, marginX + 37, y + headerH - 4.0);
+        doc.line(marginX + 37, y + 4.2, marginX + 37, y + headerH - 4.2);
 
         const headerTextX = marginX + 43;
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(13.5);
-        doc.setTextColor(8, 18, 36);
+        doc.setFontSize(13.8);
+        doc.setTextColor(255, 255, 255);
         doc.text("Ficha de Cadastro de Admissão", headerTextX, y + 8.8);
 
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(8.0);
-        doc.setTextColor(71, 85, 105);
+        doc.setFontSize(8.2);
+        doc.setTextColor(255, 255, 255);
         doc.text("Preencha seus dados com atenção para agilizar seu processo admissional.", headerTextX, y + 13.8);
 
         const vagaHeaderDisplay = (funcao && contratoPdf && contratoPdf !== 'Geral') ? `${funcao} - ${contratoPdf}` : (cleanCandidateContract(formatVagaDisplay(vaga)) || funcao || 'Não informada');
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(8.2);
-        doc.setTextColor(8, 18, 36);
-        doc.text(`Vaga: ${vagaHeaderDisplay}`, headerTextX, y + 19.0);
+        doc.setFontSize(8.8);
+        doc.setTextColor(255, 255, 255);
+        doc.text(`Vaga: ${vagaHeaderDisplay}`, headerTextX, y + 19.2);
 
-        y += headerH + 6.5;
+        y += headerH + 7.5;
 
         // 01. DADOS PESSOAIS
         drawSectionHeader("Dados Pessoais");
 
-        drawField("CARGO / FUNÇÃO PRETENDIDA", funcao || 'Não informado', marginX, 100);
+        drawField("CARGO / FUNÇÃO PRETENDIDA", funcao || 'Não informado', marginX, 98);
         drawField("UNIDADE / CONTRATO", contratoPdf, marginX + 104, 82);
-        y += 9.5;
+        y += 11.2;
 
-        drawField("NOME COMPLETO", formData.nomeCompleto, marginX, 120);
+        drawField("NOME COMPLETO", formData.nomeCompleto, marginX, 118);
         drawField("NOME SOCIAL", formData.nomeSocial || 'Não informado', marginX + 124, 62);
-        y += 9.5;
+        y += 11.2;
 
-        drawField("ENDEREÇO RESIDENCIAL", formData.endereco, marginX, 120);
+        drawField("ENDEREÇO RESIDENCIAL", formData.endereco, marginX, 118);
         drawField("BAIRRO / CIDADE", formData.bairroCidade, marginX + 124, 62);
-        y += 9.5;
+        y += 11.2;
 
-        drawField("CEP", formData.cep, marginX, 42);
-        drawField("WHATSAPP / CELULAR", formData.whatsapp, marginX + 46, 54);
+        drawField("CEP", formData.cep, marginX, 40);
+        drawField("WHATSAPP / CELULAR", formData.whatsapp, marginX + 46, 52);
         drawField("E-MAIL", formData.email, marginX + 104, 82);
-        y += 9.5;
+        y += 11.2;
 
-        drawField("CONTATO DE EMERGÊNCIA (NOME)", formData.contatoEmergenciaNome, marginX, 110);
+        drawField("CONTATO DE EMERGÊNCIA (NOME)", formData.contatoEmergenciaNome, marginX, 108);
         drawField("TELEFONE DO CONTATO", formData.contatoEmergenciaTelefone, marginX + 114, 72);
-        y += 9.5;
+        y += 11.2;
 
         drawField("AUTODECLARAÇÃO RAÇA / COR", formData.racaCor || formData['RaçaCor'] || 'Não informado', marginX, 186);
-        y += 12.0;
+        y += 13.5;
 
         // 02. ACESSIBILIDADE E INCLUSÃO
         drawSectionHeader("Informações de Acessibilidade e Inclusão");
-        drawField("PESSOA COM DEFICIÊNCIA (PcD)", formData.pcdDeclaracao || 'Não informado', marginX, 62);
+        drawField("PESSOA COM DEFICIÊNCIA (PcD)", formData.pcdDeclaracao || 'Não informado', marginX, 58);
         if (formData.pcdDeclaracao === 'Sim') {
-          drawField("NECESSITA RECURSO DE ACESSIBILIDADE", formData.necessitaRecursoAcessibilidade || 'Não informado', marginX + 66, 56);
+          drawField("NECESSITA RECURSO DE ACESSIBILIDADE", formData.necessitaRecursoAcessibilidade || 'Não informado', marginX + 64, 56);
           if (formData.necessitaRecursoAcessibilidade === 'Sim') {
             drawField("RECURSO NECESSÁRIO", formData.recursoAcessibilidadeDescricao || 'Não informado', marginX + 126, 60);
           }
         }
-        y += 12.0;
+        y += 13.5;
 
         // 03. DOCUMENTOS PESSOAIS
         drawSectionHeader("Documentos Pessoais");
 
         drawField("RG (REGISTRO GERAL)", formData.rg, marginX, 56);
-        drawField("CPF (CADASTRO DE PESSOAS FÍSICAS)", formData.cpf, marginX + 60, 56);
-        drawField("TÍTULO DE ELEITOR", formData.tituloEleitor || 'Não informado', marginX + 120, 66);
-        y += 12.0;
+        drawField("CPF (CADASTRO DE PESSOAS FÍSICAS)", formData.cpf, marginX + 62, 56);
+        drawField("TÍTULO DE ELEITOR", formData.tituloEleitor || 'Não informado', marginX + 124, 62);
+        y += 13.5;
 
         // 04. ESCOLARIDADE E DEPENDENTES
         drawSectionHeader("Escolaridade e Dependentes");
-        drawField("GRAU DE INSTRUÇÃO", formData.grauInstrucao || 'Não informado', marginX, 74);
-        drawField("FILHOS S. FAMÍLIA?", formData.possuiFilhos || 'Não', marginX + 78, 42);
-        drawField("QTD (S.F.)", formData.possuiFilhos === 'Sim' ? (formData.quantosFilhos || '0') : '0', marginX + 124, 16);
-        drawField("DEPENDENTE IR?", formData.declararDependenteIR || 'Não', marginX + 144, 28);
-        drawField("QTD (IR)", formData.declararDependenteIR === 'Sim' ? (formData.quantosDependentesIR || '0') : '0', marginX + 176, 10);
-        y += 9.5;
+        drawField("GRAU DE INSTRUÇÃO", formData.grauInstrucao || 'Não informado', marginX, 68);
+        drawField("FILHOS S. FAMÍLIA?", formData.possuiFilhos || 'Não', marginX + 74, 38);
+        drawField("QTD (S.F.)", formData.possuiFilhos === 'Sim' ? (formData.quantosFilhos || '0') : '0', marginX + 118, 18);
+        drawField("DEPENDENTE IR?", formData.declararDependenteIR || 'Não', marginX + 142, 26);
+        drawField("QTD (IR)", formData.declararDependenteIR === 'Sim' ? (formData.quantosDependentesIR || '0') : '0', marginX + 174, 12);
+        y += 11.0;
 
         doc.setFont("helvetica", "italic");
         doc.setFontSize(6.8);
@@ -5040,14 +5036,14 @@
 
         if (formData.declararDependenteIR === 'Sim' && formData.dependentesIR && formData.dependentesIR.length > 0) {
           formData.dependentesIR.forEach((dep, idx) => {
-            if (y > 270) {
+            if (y > 268) {
               doc.addPage();
               y = 15;
             }
-            drawField(`DEP. IR 0${idx + 1} - NOME`, dep.nome || 'Não informado', marginX, 100);
+            drawField(`DEP. IR 0${idx + 1} - NOME`, dep.nome || 'Não informado', marginX, 98);
             drawField("CPF", dep.cpf || 'Não informado', marginX + 104, 40);
-            drawField("PARENTESCO", dep.parentesco || 'Não informado', marginX + 148, 38);
-            y += 9.5;
+            drawField("PARENTESCO", dep.parentesco || 'Não informado', marginX + 150, 36);
+            y += 11.2;
           });
           y += 2.5;
         }
@@ -5056,18 +5052,18 @@
         drawSectionHeader("Estado Civil e Fardamento");
 
         const estadoCivilTexto = formData.estadoCivil === 'Outros' ? `Outros (${formData.estadoCivilOutro})` : (formData.estadoCivil || 'Não informado');
-        drawField("ESTADO CIVIL", estadoCivilTexto, marginX, 76);
-        drawField("BOTA Nº (CALÇADO)", formData.botaNumero || 'N/A', marginX + 80, 32);
+        drawField("ESTADO CIVIL", estadoCivilTexto, marginX, 72);
+        drawField("BOTA Nº (CALÇADO)", formData.botaNumero || 'N/A', marginX + 78, 32);
         drawField("CAMISA (TAMANHO)", formData.camisaTamanho || 'N/A', marginX + 116, 32);
-        drawField("CALÇA (TAMANHO)", formData.calcaTamanho || 'N/A', marginX + 152, 34);
-        y += 12.0;
+        drawField("CALÇA (TAMANHO)", formData.calcaTamanho || 'N/A', marginX + 154, 32);
+        y += 13.5;
 
         // 06. BENEFÍCIOS - VALE TRANSPORTE / TRANSPORTE FRETADO
         if (isFretado) {
           drawSectionHeader("Benefícios — Transporte Fretado");
 
           drawField("OPTANTE PELO TRANSPORTE FRETADO?", formData.optanteVT, marginX, printableWidth);
-          y += 9.5;
+          y += 11.0;
 
           doc.setFont("helvetica", "italic");
           doc.setFontSize(6.8);
@@ -5078,7 +5074,7 @@
           drawSectionHeader("Benefícios — Vale Transporte (VT)");
 
           drawField("OPTANTE PELO VALE TRANSPORTE?", formData.optanteVT, marginX, printableWidth);
-          y += 9.5;
+          y += 11.0;
 
           doc.setFont("helvetica", "italic");
           doc.setFontSize(6.8);
@@ -5185,13 +5181,13 @@
           y += splitOptText.length * 3.5 + 3.0;
 
           if (formData.planoSaudeOpcao === 'c') {
-            drawField("DEPENDENTE 01 (NOME)", formData.dependente1Nome || 'Não informado', marginX, 100);
+            drawField("DEPENDENTE 01 (NOME)", formData.dependente1Nome || 'Não informado', marginX, 98);
             drawField("CPF DO DEPENDENTE 01", formData.dependente1Cpf || 'Não informado', marginX + 104, 82);
-            y += 9.5;
+            y += 11.2;
 
-            drawField("DEPENDENTE 02 (NOME)", formData.dependente2Nome || 'Não informado', marginX, 100);
+            drawField("DEPENDENTE 02 (NOME)", formData.dependente2Nome || 'Não informado', marginX, 98);
             drawField("CPF DO DEPENDENTE 02", formData.dependente2Cpf || 'Não informado', marginX + 104, 82);
-            y += 12.0;
+            y += 13.5;
           } else {
             y += 2.5;
           }
