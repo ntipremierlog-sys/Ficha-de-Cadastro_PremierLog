@@ -4871,34 +4871,49 @@
         const marginX = 12;
         const printableWidth = 186; // 210 - 24
         let y = 10;
+        let sectionCounter = 0;
 
         const drawSectionHeader = (title) => {
+          sectionCounter++;
+          const numStr = String(sectionCounter).padStart(2, '0');
           const upperTitle = title.toUpperCase();
           if (y > 240 || (upperTitle === "DECLARAÇÃO FINAL" && y > 210) || (upperTitle === "PLANO DE SAÚDE" && y > 185)) {
             doc.addPage();
             y = 15;
           }
+          // Badge numérico igual à ficha web
+          doc.setFillColor(232, 240, 254);
+          doc.roundedRect(marginX, y - 3.8, 6.2, 5.0, 1.2, 1.2, 'F');
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.5);
+          doc.setTextColor(8, 18, 36);
+          doc.text(numStr, marginX + 3.1, y - 0.3, { align: "center" });
+
+          // Título da seção em Azul Midnight (#081224)
           doc.setFont("helvetica", "bold");
           doc.setFontSize(9.5);
-          doc.setTextColor(10, 25, 54);
-          doc.text(upperTitle, marginX, y);
+          doc.setTextColor(8, 18, 36);
+          doc.text(title, marginX + 8.2, y - 0.2);
 
-          // Underline in cobalt blue
+          // Linha divisória inferior completa com destaque azul cobalto à esquerda
+          doc.setDrawColor(226, 232, 240);
+          doc.setLineWidth(0.25);
+          doc.line(marginX, y + 2.2, marginX + printableWidth, y + 2.2);
           doc.setDrawColor(37, 99, 235);
           doc.setLineWidth(0.6);
-          doc.line(marginX, y + 1.2, marginX + 35, y + 1.2);
+          doc.line(marginX, y + 2.2, marginX + 32, y + 2.2);
 
-          y += 5.5;
+          y += 6.5;
         };
 
         const drawField = (label, value, x, width) => {
           doc.setFont("helvetica", "bold");
-          doc.setFontSize(7.0);
-          doc.setTextColor(71, 85, 105);
-          doc.text(label.toUpperCase(), x, y);
+          doc.setFontSize(6.8);
+          doc.setTextColor(100, 116, 139);
+          doc.text(String(label || '').toUpperCase(), x, y);
 
           doc.setFont("helvetica", "normal");
-          doc.setFontSize(8.5);
+          doc.setFontSize(8.0);
           doc.setTextColor(15, 23, 42);
 
           const valText = String(value !== undefined && value !== null && value !== '' ? value : '—');
@@ -4906,60 +4921,77 @@
           const displayLine = fittedLines.length > 1 ? fittedLines[0].slice(0, -1) + '…' : (fittedLines[0] || '—');
           doc.text(displayLine, x, y + 4.2);
 
-          doc.setDrawColor(226, 232, 240);
-          doc.setLineWidth(0.3);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.25);
           doc.line(x, y + 5.5, x + width, y + 5.5);
         };
 
-        // 1. Header (Logo + Company text)
+        // 1. Cabeçalho Padrão da Ficha (Bloco Azul Midnight #081224 + Logo Branca + Divisor + Título + Vaga)
+        const headerH = 24.0;
+        doc.setFillColor(8, 18, 36);
+        doc.roundedRect(marginX, y, printableWidth, headerH, 3.5, 3.5, 'F');
+
         if (LOGO_PDF_BASE64) {
           try {
             const logoFormat = LOGO_PDF_BASE64.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
-            doc.addImage(LOGO_PDF_BASE64, logoFormat, marginX, y, 22, 15.8);
+            doc.addImage(LOGO_PDF_BASE64, logoFormat, marginX + 6, y + 3, 25, 18);
           } catch (err) {
             console.error("Error drawing logo in PDF:", err);
           }
         }
 
+        // Divisor vertical sutil
+        doc.setDrawColor(45, 65, 95);
+        doc.setLineWidth(0.3);
+        doc.line(marginX + 37, y + 4.5, marginX + 37, y + headerH - 4.5);
+
+        const headerTextX = marginX + 43;
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(14);
-        doc.setTextColor(10, 25, 54);
-        doc.text("FICHA DE CADASTRO DE ADMISSÃO", marginX + printableWidth / 2, y + 5, { align: "center" });
+        doc.setFontSize(13.5);
+        doc.setTextColor(255, 255, 255);
+        doc.text("Ficha de Cadastro de Admissão", headerTextX, y + 8.8);
 
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.0);
+        doc.setTextColor(203, 213, 225);
+        doc.text("Preencha seus dados com atenção para agilizar seu processo admissional.", headerTextX, y + 13.8);
+
+        const vagaHeaderDisplay = formatVagaDisplay(vaga) || (funcao && contrato ? `${funcao} - ${contrato}` : (funcao || 'Não informada'));
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(10);
-        doc.setTextColor(37, 99, 235);
-        doc.text("Premier Logistics Gestão Empresarial Ltda", marginX + printableWidth / 2, y + 10.5, { align: "center" });
+        doc.setFontSize(8.2);
+        doc.setTextColor(147, 197, 253);
+        doc.text(`Vaga: ${vagaHeaderDisplay}`, headerTextX, y + 19.0);
 
-        y += 25.0;
+        y += headerH + 6.5;
 
-        // 1. DADOS PESSOAIS
+        // 01. DADOS PESSOAIS
         drawSectionHeader("Dados Pessoais");
 
         drawField("CARGO / FUNÇÃO PRETENDIDA", funcao || 'Não informado', marginX, 100);
         drawField("UNIDADE / CONTRATO", contrato || 'Geral', marginX + 104, 82);
-        y += 8.5;
+        y += 9.5;
 
-        drawField("NOME COMPLETO", formData.nomeCompleto, marginX, printableWidth);
-        y += 8.5;
+        drawField("NOME COMPLETO", formData.nomeCompleto, marginX, 120);
+        drawField("NOME SOCIAL", formData.nomeSocial || 'Não informado', marginX + 124, 62);
+        y += 9.5;
 
-        drawField("NOME SOCIAL", formData.nomeSocial || 'Não informado', marginX, 60);
-        drawField("CEP", formData.cep, marginX + 64, 30);
-        drawField("BAIRRO / CIDADE / UF", formData.bairroCidade, marginX + 98, printableWidth - 98);
-        y += 8.5;
+        drawField("ENDEREÇO RESIDENCIAL", formData.endereco, marginX, 120);
+        drawField("BAIRRO / CIDADE", formData.bairroCidade, marginX + 124, 62);
+        y += 9.5;
 
-        drawField("ENDEREÇO RESIDENCIAL", formData.endereco, marginX, printableWidth);
-        y += 8.5;
+        drawField("CEP", formData.cep, marginX, 42);
+        drawField("WHATSAPP / CELULAR", formData.whatsapp, marginX + 46, 54);
+        drawField("E-MAIL", formData.email, marginX + 104, 82);
+        y += 9.5;
 
-        drawField("WHATSAPP / CELULAR", formData.whatsapp, marginX, 42);
-        drawField("E-MAIL PESSOAL", formData.email, marginX + 46, 56);
-        drawField("CONTATO DE EMERGÊNCIA", `${formData.contatoEmergenciaNome || '—'} (${formData.contatoEmergenciaTelefone || '—'})`, marginX + 106, printableWidth - 106);
-        y += 8.5;
+        drawField("CONTATO DE EMERGÊNCIA (NOME)", formData.contatoEmergenciaNome, marginX, 110);
+        drawField("TELEFONE DO CONTATO", formData.contatoEmergenciaTelefone, marginX + 114, 72);
+        y += 9.5;
 
-        drawField("AUTODECLARAÇÃO RAÇA / COR", formData.racaCor || formData['RaçaCor'] || 'Não informado', marginX, printableWidth);
-        y += 13.0;
+        drawField("AUTODECLARAÇÃO RAÇA / COR", formData.racaCor || formData['RaçaCor'] || 'Não informado', marginX, 186);
+        y += 12.0;
 
-        // 2.5 ACESSIBILIDADE E INCLUSÃO
+        // 02. ACESSIBILIDADE E INCLUSÃO
         drawSectionHeader("Informações de Acessibilidade e Inclusão");
         drawField("PESSOA COM DEFICIÊNCIA (PcD)", formData.pcdDeclaracao || 'Não informado', marginX, 62);
         if (formData.pcdDeclaracao === 'Sim') {
@@ -4968,36 +5000,32 @@
             drawField("RECURSO NECESSÁRIO", formData.recursoAcessibilidadeDescricao || 'Não informado', marginX + 126, 60);
           }
         }
-        y += 13.0;
+        y += 12.0;
 
-        // 2. DOCUMENTOS PESSOAIS
+        // 03. DOCUMENTOS PESSOAIS
         drawSectionHeader("Documentos Pessoais");
 
-        drawField("RG (REGISTRO GERAL)", formData.rg, marginX, 58);
-        drawField("CPF", formData.cpf, marginX + 62, 58);
-        drawField("TÍTULO DE ELEITOR", formData.tituloEleitor || 'Não informado', marginX + 124, printableWidth - 124);
-        y += 13.0;
+        drawField("RG (REGISTRO GERAL)", formData.rg, marginX, 56);
+        drawField("CPF (CADASTRO DE PESSOAS FÍSICAS)", formData.cpf, marginX + 60, 56);
+        drawField("TÍTULO DE ELEITOR", formData.tituloEleitor || 'Não informado', marginX + 120, 66);
+        y += 12.0;
 
-        // 3. ESCOLARIDADE E SALÁRIO FAMÍLIA
-        drawSectionHeader("Escolaridade e Salário Família");
-
-        drawField("GRAU DE INSTRUÇÃO", formData.grauInstrucao, marginX, 90);
-        drawField("POSSUI FILHOS (SALÁRIO FAMÍLIA)?", `${formData.possuiFilhos || 'Não'}${formData.possuiFilhos === 'Sim' && formData.quantosFilhos ? ` (${formData.quantosFilhos} filhos)` : ''}`, marginX + 94, printableWidth - 94);
-        y += 8.5;
+        // 04. ESCOLARIDADE E DEPENDENTES
+        drawSectionHeader("Escolaridade e Dependentes");
+        drawField("GRAU DE INSTRUÇÃO", formData.grauInstrucao || 'Não informado', marginX, 74);
+        drawField("FILHOS S. FAMÍLIA?", formData.possuiFilhos || 'Não', marginX + 78, 42);
+        drawField("QTD (S.F.)", formData.possuiFilhos === 'Sim' ? (formData.quantosFilhos || '0') : '0', marginX + 124, 16);
+        drawField("DEPENDENTE IR?", formData.declararDependenteIR || 'Não', marginX + 144, 28);
+        drawField("QTD (IR)", formData.declararDependenteIR === 'Sim' ? (formData.quantosDependentesIR || '0') : '0', marginX + 176, 10);
+        y += 9.5;
 
         doc.setFont("helvetica", "italic");
         doc.setFontSize(6.8);
-        doc.setTextColor(110, 120, 130);
-        doc.text("Obs.: O Salário Família só é pago mediante apresentação de Certidão de Nascimento e CPF dos filhos até 14 anos.", marginX, y);
-        y += 12.0;
+        doc.setTextColor(100, 116, 139);
+        doc.text("Obs.: Apresentar Certidão de Nascimento e CPF dos filhos para Salário Família. Para dependentes de IR, é obrigatório CPF e comprovação de parentesco.", marginX, y);
+        y += 7.5;
 
-        // 4. DEPENDENTES PARA IMPOSTO DE RENDA (IR)
-        drawSectionHeader("Dependentes para Imposto de Renda (IR)");
-
-        drawField("DESEJA DECLARAR DEPENDENTES PARA IR?", `${formData.declararDependenteIR || 'Não'}${formData.declararDependenteIR === 'Sim' && formData.quantosDependentesIR ? ` (${formData.quantosDependentesIR} dependentes)` : ''}`, marginX, printableWidth);
-        y += 8.5;
-
-        if (formData.declararDependenteIR === 'Sim' && formData.dependentesIR.length > 0) {
+        if (formData.declararDependenteIR === 'Sim' && formData.dependentesIR && formData.dependentesIR.length > 0) {
           formData.dependentesIR.forEach((dep, idx) => {
             if (y > 270) {
               doc.addPage();
@@ -5006,12 +5034,12 @@
             drawField(`DEP. IR 0${idx + 1} - NOME`, dep.nome || 'Não informado', marginX, 100);
             drawField("CPF", dep.cpf || 'Não informado', marginX + 104, 40);
             drawField("PARENTESCO", dep.parentesco || 'Não informado', marginX + 148, 38);
-            y += 10.0;
+            y += 9.5;
           });
-          y += 3.0;
+          y += 2.5;
         }
 
-        // 5. ESTADO CIVIL E FARDAMENTO
+        // 05. ESTADO CIVIL E FARDAMENTO
         drawSectionHeader("Estado Civil e Fardamento");
 
         const estadoCivilTexto = formData.estadoCivil === 'Outros' ? `Outros (${formData.estadoCivilOutro})` : (formData.estadoCivil || 'Não informado');
@@ -5019,46 +5047,46 @@
         drawField("BOTA Nº (CALÇADO)", formData.botaNumero || 'N/A', marginX + 80, 32);
         drawField("CAMISA (TAMANHO)", formData.camisaTamanho || 'N/A', marginX + 116, 32);
         drawField("CALÇA (TAMANHO)", formData.calcaTamanho || 'N/A', marginX + 152, 34);
-        y += 13.0;
+        y += 12.0;
 
-        // 6. BENEFÍCIOS - VALE TRANSPORTE / TRANSPORTE FRETADO
+        // 06. BENEFÍCIOS - VALE TRANSPORTE / TRANSPORTE FRETADO
         if (isFretado) {
           drawSectionHeader("Benefícios — Transporte Fretado");
 
           drawField("OPTANTE PELO TRANSPORTE FRETADO?", formData.optanteVT, marginX, printableWidth);
-          y += 10.0;
+          y += 9.5;
 
           doc.setFont("helvetica", "italic");
           doc.setFontSize(6.8);
-          doc.setTextColor(110, 120, 130);
+          doc.setTextColor(100, 116, 139);
           doc.text("Unidade de difícil acesso atendida por Transporte Fretado (rotas fixas). Optante autoriza desconto de até 6% em folha (Dec. nº 95.247/87 / CLT).", marginX, y);
-          y += 12.0;
+          y += 11.0;
         } else if (hasVT) {
-          drawSectionHeader("Benefícios — Vale Transporte");
+          drawSectionHeader("Benefícios — Vale Transporte (VT)");
 
           drawField("OPTANTE PELO VALE TRANSPORTE?", formData.optanteVT, marginX, printableWidth);
-          y += 10.0;
+          y += 9.5;
 
           doc.setFont("helvetica", "italic");
           doc.setFontSize(6.8);
-          doc.setTextColor(110, 120, 130);
+          doc.setTextColor(100, 116, 139);
           doc.text("Conforme art. 9º do Decreto nº 95.247/1987, o desconto referente ao VT é de até 6% do salário base do colaborador, descontado em folha mensalmente.", marginX, y);
-          y += 12.0;
+          y += 11.0;
         }
 
         if (hasHealthPlan) {
-          // 7. PLANO DE SAÚDE
+          // 07. PLANO DE SAÚDE
           drawSectionHeader("Plano de Saúde");
 
           if (BRADESCO_LOGO_BASE64) {
             try {
               doc.setFont("helvetica", "bold");
               doc.setFontSize(9.5);
-              const textWidth = doc.getTextWidth("PLANO DE SAÚDE");
-              const logoHeight = 10.0; // mm
-              const logoWidth = logoHeight * 3.7667; // ~37.7 mm (natural aspect ratio 1017x270)
-              const logoX = marginX + textWidth + 4.0;
-              doc.addImage(BRADESCO_LOGO_BASE64, 'PNG', logoX, y - 12.5, logoWidth, logoHeight);
+              const textWidth = doc.getTextWidth("Plano de Saúde");
+              const logoHeight = 10.0;
+              const logoWidth = logoHeight * 3.7667;
+              const logoX = marginX + 8.2 + textWidth + 4.0;
+              doc.addImage(BRADESCO_LOGO_BASE64, 'PNG', logoX, y - 13.5, logoWidth, logoHeight);
             } catch (err) {
               console.error("Error drawing Bradesco Saúde logo in PDF:", err);
             }
@@ -5066,18 +5094,18 @@
 
           doc.setFont("helvetica", "bold");
           doc.setFontSize(7.5);
-          doc.setTextColor(33, 21, 81);
+          doc.setTextColor(8, 18, 36);
           doc.text("Bradesco Saúde Nacional III Q CE R3 A | Plano: TN3W | ANS: 502643251 | Copart. | Quarto Privativo | Área: Nacional | Salvador-BA", marginX, y);
           y += 4.5;
           doc.setFont("helvetica", "bold");
           doc.setFontSize(7.5);
-          doc.setTextColor(33, 21, 81);
+          doc.setTextColor(8, 18, 36);
           doc.text("Acomodação: Ambulatorial + Hospitalar com Obstetrícia | Rede: Nacional III | Contratação: Coletivo Empresarial | Kit: Digital", marginX, y);
           y += 4.5;
 
           doc.setFont("helvetica", "italic");
           doc.setFontSize(6.5);
-          doc.setTextColor(110, 120, 130);
+          doc.setTextColor(100, 116, 139);
           const healthDetailText = "A mensalidade é assumida parcialmente pelo funcionário: 50% do valor da tabela conforme faixa etária, descontado em folha de pagamento. Em caso de inclusão de dependentes, o plano é custeado integralmente pelo titular. Reajustes anuais de mensalidade e coparticipação são repassados ao funcionário.";
           const splitHealthText = doc.splitTextToSize(healthDetailText, printableWidth);
           doc.text(splitHealthText, marginX, y);
@@ -5087,7 +5115,7 @@
           const tableStartY = y;
           const colW = 18.6;
 
-          doc.setFillColor(33, 21, 81);
+          doc.setFillColor(8, 18, 36);
           doc.rect(marginX, tableStartY, printableWidth, 5.0, "F");
 
           const ageHeaders = ["0 a 18", "19 a 23", "24 a 28", "29 a 33", "34 a 38", "39 a 43", "44 a 48", "49 a 53", "54 a 58", "59+"];
@@ -5118,11 +5146,11 @@
             doc.line(marginX + i * colW, tableStartY, marginX + i * colW, tableStartY + 10.0);
           }
 
-          y += 15.0;
+          y += 14.5;
 
           doc.setFont("helvetica", "bold");
           doc.setFontSize(7.0);
-          doc.setTextColor(33, 21, 81);
+          doc.setTextColor(8, 18, 36);
           doc.text("OPÇÃO ASSINALADA:", marginX, y);
           y += 4.5;
 
@@ -5146,17 +5174,17 @@
           if (formData.planoSaudeOpcao === 'c') {
             drawField("DEPENDENTE 01 (NOME)", formData.dependente1Nome || 'Não informado', marginX, 100);
             drawField("CPF DO DEPENDENTE 01", formData.dependente1Cpf || 'Não informado', marginX + 104, 82);
-            y += 10.0;
+            y += 9.5;
 
             drawField("DEPENDENTE 02 (NOME)", formData.dependente2Nome || 'Não informado', marginX, 100);
             drawField("CPF DO DEPENDENTE 02", formData.dependente2Cpf || 'Não informado', marginX + 104, 82);
-            y += 13.0;
+            y += 12.0;
           } else {
-            y += 3.0;
+            y += 2.5;
           }
         }
 
-        // 8. DECLARAÇÃO FINAL
+        // 08. DECLARAÇÃO FINAL
         drawSectionHeader("Declaração Final");
 
         doc.setFont("helvetica", "normal");
@@ -5170,7 +5198,7 @@
         // Confirmação de Ciência sobre Contrato Digital / WhatsApp
         doc.setFont("helvetica", "bold");
         doc.setFontSize(7.0);
-        doc.setTextColor(33, 21, 81);
+        doc.setTextColor(8, 18, 36);
         doc.text("CIÊNCIA DA ASSINATURA DIGITAL (WHATSAPP):", marginX, y);
         y += 3.8;
 
@@ -5180,7 +5208,7 @@
         const wppDeclText = "[ X ] O candidato confirmou ciência de que a formalização do Contrato de Trabalho ocorrerá por assinatura eletrônica via WhatsApp e comprometeu-se a estar de posse do seu smartphone pessoal habilitado para concluir a assinatura.";
         const splitWpp = doc.splitTextToSize(wppDeclText, printableWidth);
         doc.text(splitWpp, marginX, y);
-        y += splitWpp.length * 3.2 + 10.0;
+        y += splitWpp.length * 3.2 + 9.0;
 
         // Date (usa cidade da unidade e data real de preenchimento quando disponível)
         if (y > 245) {
@@ -5249,7 +5277,7 @@
               sigTextWidth = sigCtx.measureText(formData.assinaturaDigitada).width;
             }
 
-            sigCtx.fillStyle = "#211551";
+            sigCtx.fillStyle = "#081224";
             sigCtx.textAlign = "center";
             sigCtx.textBaseline = "middle";
             sigCtx.fillText(formData.assinaturaDigitada, sigCanvas.width / 2, sigCanvas.height / 2);
@@ -5274,8 +5302,8 @@
 
         doc.setFont("helvetica", "bold");
         doc.setFontSize(7.5);
-        doc.setTextColor(33, 21, 81);
-        doc.text("ASSINATURA DO FUNCIONÁRIO" + (formData.tipoAssinatura === 'desenho' ? " (ASSINADO NA TELA)" : " (ASSINATURA DIGITAL)"), marginX + printableWidth / 2, y + 4.5, { align: "center" });
+        doc.setTextColor(8, 18, 36);
+        doc.text("ASSINATURA DO FUNCIONÁRIO", marginX + printableWidth / 2, y + 4.5, { align: "center" });
 
         // Download PDF locally in the browser
         const cleanName = (formData.nomeCompleto || nome || 'Candidato').trim().replace(/\s+/g, '_').slice(0, 30);
@@ -5284,8 +5312,8 @@
 
         showToast('✅ PDF baixado com sucesso!', 'success');
 
-        // Se o candidato ainda não tem link no Drive, faz o upload em background para reparar permanentemente
-        if (!cand || !cand.pdfUrl) {
+        // Atualiza / sincroniza o PDF no Google Drive em segundo plano com o novo design padronizado
+        if (!cand || !cand.pdfUrl || forceLocal) {
           try {
             const pdfBase64 = doc.output('datauristring');
             apiPost({
