@@ -3234,49 +3234,20 @@
       // Fix performance: carrega logos de arquivos individuais
       // em vez de fazer fetch do index.html inteiro (742 KB).
 
-      // Logo Premier (~65 KB PNG → converte logo branca transparente para logo escura #081224 sobre fundo branco para impressão P&B no PDF)
+      // Logo Premier específica para o PDF (fundo branco)
       try {
-        const pngRes = await fetch('./Premier - Marca-04.png');
-        const pngBlob = await pngRes.blob();
-        const rawDataUrl = await new Promise((resolve, reject) => {
+        const jpgRes = await fetch('./Premier - Marca-PDF.jpg');
+        if (!jpgRes.ok) throw new Error('HTTP ' + jpgRes.status);
+        const jpgBlob = await jpgRes.blob();
+        LOGO_PDF_BASE64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
           reader.onerror = reject;
-          reader.readAsDataURL(pngBlob);
+          reader.readAsDataURL(jpgBlob);
         });
-        LOGO_PDF_BASE64 = await new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            try {
-              const w = img.naturalWidth || 800;
-              const h = img.naturalHeight || 576;
-              const tintCanvas = document.createElement('canvas');
-              tintCanvas.width = w;
-              tintCanvas.height = h;
-              const tCtx = tintCanvas.getContext('2d');
-              tCtx.drawImage(img, 0, 0, w, h);
-              tCtx.globalCompositeOperation = 'source-in';
-              tCtx.fillStyle = '#081224';
-              tCtx.fillRect(0, 0, w, h);
-
-              const outCanvas = document.createElement('canvas');
-              outCanvas.width = w;
-              outCanvas.height = h;
-              const oCtx = outCanvas.getContext('2d');
-              oCtx.fillStyle = '#ffffff';
-              oCtx.fillRect(0, 0, w, h);
-              oCtx.drawImage(tintCanvas, 0, 0, w, h);
-              resolve(outCanvas.toDataURL('image/jpeg', 0.95));
-            } catch (e) {
-              resolve(rawDataUrl);
-            }
-          };
-          img.onerror = () => resolve(rawDataUrl);
-          img.src = rawDataUrl;
-        });
-        console.log('[Logos] Premier logo escuro para PDF carregado do PNG.');
+        console.log('[Logos] Premier logo para PDF carregada de Premier - Marca-PDF.jpg.');
       } catch (err) {
-        console.warn('[Logos] Falha ao carregar Premier logo:', err);
+        console.warn('[Logos] Falha ao carregar Premier - Marca-PDF.jpg:', err);
       }
 
       // Logo Bradesco (~227 KB arquivo dedicado base64)
@@ -4972,7 +4943,11 @@
         if (LOGO_PDF_BASE64) {
           try {
             const logoFormat = LOGO_PDF_BASE64.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
-            doc.addImage(LOGO_PDF_BASE64, logoFormat, marginX + 6, y + 3, 25, 18);
+            doc.addImage(LOGO_PDF_BASE64, logoFormat, marginX + 5.5, y + 2.5, 26, 19);
+            // Mascara eventual filete de 1px nas bordas externas do JPG para integrar 100% ao fundo branco
+            doc.setDrawColor(255, 255, 255);
+            doc.setLineWidth(0.6);
+            doc.rect(marginX + 5.5, y + 2.5, 26, 19, 'S');
           } catch (err) {
             console.error("Error drawing logo in PDF:", err);
           }
